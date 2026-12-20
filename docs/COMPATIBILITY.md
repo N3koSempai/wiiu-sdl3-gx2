@@ -50,7 +50,7 @@ Results were the same both ways.
 | Paths | ✔ | `SDL_GetBasePath()` = `fs:/vol/external01/`; **relative paths work** |
 | Audio output | ✔ | AX at 48 kHz, stereo; the device consumed what was queued; 0 underruns in the test |
 | GamePad: buttons, two sticks, D-pad | ✔ | one "Wii U Controller 1": 17 buttons, 4 axes, 1 hat; SDL's gamepad mapping applies |
-| GamePad rumble | ◐ | `SDL_RumbleJoystick` is accepted |
+| GamePad rumble | ✔ | `SDL_RumbleJoystick` vibrates the GamePad |
 | GamePad touch screen | ◐ | works **only if the window is shown on the GamePad** (next section) |
 | System info | ✔ | `SDL_GetSystemRAM()` reports 921 MiB; 3 CPU cores |
 | USB keyboard and mouse | ? | the code starts and stops cleanly; no device was connected during the test |

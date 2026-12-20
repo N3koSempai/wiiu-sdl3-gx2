@@ -52,7 +52,7 @@ SDL itself is **not modified**.
 | Files on the SD card | ✅ | relative paths work |
 | Audio output | ✅ | 48 kHz stereo |
 | GamePad buttons, sticks, D-pad | ✅ | |
-| GamePad rumble | ⚠️ | the call is accepted |
+| GamePad rumble | ✅ | |
 | GamePad touch screen | ⚠️ | only on a window shown on the GamePad |
 | Clean exit, several apps in a row, clear error if the module is missing | ✅ | |
 | Audio recording | ❌ | not part of the SDL port |
