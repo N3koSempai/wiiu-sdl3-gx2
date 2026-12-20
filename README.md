@@ -87,9 +87,10 @@ The code written for this project is under the **zlib license** (the same as SDL
 including commercial apps, with no attribution required in your program, as long as you do not claim it as your own and you mark modified
 source copies as such.
 
-Third-party code keeps its own license, and one point matters if you redistribute the module: **`sdl3.wms` is linked with `libwums` (LGPL-3.0)**,
-so a release of it must include that license's text and say where to get the source. Everything is listed in
-[docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md). SDL itself (zlib) is included unmodified under `external/SDL`; CafeGLSL, the shader
+Third-party code keeps its own license, and one point matters if you use the module: **`sdl3.wms` incorporates WiiUModuleSystem code (GPL-3.0-or-later, LGPL-3.0 and MIT)
+and this project conveys the compiled module under the GPL-3.0-or-later** (a cautious reading; the reasons and what a release must include are in
+[docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md), and the texts are in [licenses/](licenses/)). The **static package and the import library contain none of that code**
+and are zlib only, which is the simpler choice for a closed-source app. SDL itself (zlib) is included unmodified under `external/SDL`; CafeGLSL, the shader
 compiler this project builds on, is a Mesa fork under a mix of permissive licenses.
 
 ## Credits

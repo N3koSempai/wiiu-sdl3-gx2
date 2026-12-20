@@ -19,6 +19,7 @@ freely, subject to the following restrictions:
 ---------------------------------------------------------------------------
 This license (zlib) covers the code written for this project. Third-party
 code keeps its own license: see docs/THIRD_PARTY_LICENSES.md. In particular,
-the Aroma module sdl3.wms is built with libwums (LGPL-3.0), and
+the compiled Aroma module sdl3.wms incorporates WiiUModuleSystem code (GPL-3.0-or-later,
+LGPL-3.0 and MIT) and is conveyed under the GPL-3.0-or-later (see licenses/), and
 examples/gpu_examples/src/Common.c is adapted from SDL_gpu_examples (zlib,
 Caleb Cornett), whose notice it carries.

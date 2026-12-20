@@ -1,0 +1,73 @@
+sdl3.wms - license notice
+=========================
+
+sdl3.wms is a COMBINED WORK. Ship this file, GPL-3.0.txt and LGPL-3.0.txt with every copy of the module.
+
+What is inside, and under which license
+---------------------------------------
+- SDL 3.4.19 (branch wut-port of dborth/SDL, unmodified) ............. zlib
+- The SDL_gpu driver for GX2 and the module code of this project ..... zlib, Copyright (c) 2026 N3koSempai
+- WiiUModuleSystem 0.3.6 (https://github.com/wiiu-env/WiiUModuleSystem, commit 2f0b030), which has three kinds of files:
+    * the runtime library libwums (crt, wums_reent, ...), covered by the
+      repository's LICENSE .......................................... LGPL-3.0 (see LGPL-3.0.txt)
+    * wums/defines/dynamic_linking_defines.h, export_defines.h,
+      module_defines.h, relocation_defines.h ........................ GPL-3.0-or-later, Copyright (C) 2022 Maschell
+    * wums/common.h, exports.h, hooks.h, meta.h ..................... MIT (notice reproduced below)
+- libwut (https://github.com/devkitPro/wut, 1.9.2) ................... zlib, Copyright (c) 2015-present devkitPro, wut Authors
+- The devkitPro runtime libraries (newlib, libgcc) ................... see devkitPro's own license files (not reviewed here)
+
+How the module is licensed
+--------------------------
+The module includes the GPL-3.0-or-later headers listed above, whose macros expand into the module's code. Whether that makes the compiled
+module a work covered by the GPL is a legal question that has not been settled with the upstream authors. This project takes the CAUTIOUS
+position: the compiled module sdl3.wms is conveyed under the terms of the GNU General Public License, version 3 or (at your option) any
+later version (GPL-3.0.txt). The parts written for this project remain available under the zlib license in source form: zlib is compatible
+with the GPL, and the files themselves are unchanged.
+
+This applies to the module binary only. The static package (wiiu-sdl3-gx2) and the import library (libSDL3_module.a) contain no WiiUModuleSystem code.
+
+Corresponding source, and how to rebuild or replace parts of the module
+-----------------------------------------------------------------------
+The complete corresponding source is the repository https://github.com/N3koSempai/wiiu-sdl3-gx2 at the tag of the release, plus the third-party
+sources pinned in tools/fetch-externals.sh. To rebuild the module, or to rebuild it with a modified libwums or SDL:
+
+    git clone https://github.com/N3koSempai/wiiu-sdl3-gx2.git && cd wiiu-sdl3-gx2
+    tools/fetch-externals.sh            # downloads SDL, WiiUModuleSystem and CafeGLSL at the pinned versions
+    # ... edit anything under external/ or src/ ...
+    tools/install-wums.sh               # builds and installs WiiUModuleSystem (your modified one, if you changed it)
+    tools/build-sdl.sh && tools/isolate-sdl.sh
+    tools/wiiu-make.sh -C src/module    # produces src/module/sdl3.wms
+
+Nothing prevents you from installing a modified module: it is an ordinary file that you copy over the old one on your SD card
+(sd:/wiiu/environments/aroma/modules/sdl3.wms) and activate by restarting Aroma.
+
+MIT notice for wums/common.h, exports.h, hooks.h and meta.h (reproduced as that license requires)
+-----------------------------------------------------------------------------------------------
+ based on blsug.h
+  by Alex Chadwick
+
+Copyright (C) 2014, Alex Chadwick
+Modified by Maschell, 2018-2022
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+ 
+
+No warranty
+-----------
+The module is provided as is, without warranty of any kind. See the license texts.
