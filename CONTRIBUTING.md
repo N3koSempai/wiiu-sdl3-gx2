@@ -84,7 +84,7 @@ A faulty `sdl3.wms` can leave a console on a black screen **while Aroma is start
 | Compare, on the console, shaders converted from HLSL against the SPIR-V ones | yes |
 | Port a small SDL3 game or demo and write down everything that broke | yes |
 | Write an install script for the shader tools (glslang, SPIRV-Cross, CafeGLSL) | no |
-| Run `packaging/wiiu-sdl3-gx2/PKGBUILD` with `makepkg` on a standard devkitPro install | no |
+| Offer `packaging/wiiu-sdl3-gx2/PKGBUILD` to a package repository (it already builds, installs and uninstalls with `makepkg` / `pacman` in the official devkitPro image) | no |
 | Package the module and the import library as a release archive | no |
 | Add continuous integration that builds everything | no |
 | Ask the WiiUModuleSystem authors which license is intended for modules built with it (their repository says LGPL, some headers say GPL or MIT), and record the answer in `docs/THIRD_PARTY_LICENSES.md` | no (an issue upstream) |

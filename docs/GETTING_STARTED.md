@@ -72,7 +72,8 @@ tools/gen-sdl3-import.sh            # -> workspace/sdl3_import/libSDL3_module.a
 **Installing the static package.** It lays files out for `/opt/devkitpro/portlibs/wiiu` and **replaces the stock `wiiu-sdl3` library**
 (same file names, with SDL_gpu added). Back up the old `libSDL3.a` first, or leave your installation alone and point CMake at the staging
 directory with `-DCMAKE_PREFIX_PATH=<project>/workspace/portlib/stage/opt/devkitpro/portlibs/wiiu`. The `PKGBUILD` in
-`packaging/wiiu-sdl3-gx2` has **not** been run through `makepkg` yet.
+`packaging/wiiu-sdl3-gx2` builds the same package with `makepkg` (tested in the official `devkitpro/devkitppc` image: it builds, `pacman -U` installs it, an app then
+compiles against it with `find_package(SDL3)` and no extra paths, and it uninstalls cleanly). It has not been submitted to any package repository.
 
 ## 3. A first app
 

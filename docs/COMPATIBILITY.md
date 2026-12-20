@@ -237,5 +237,5 @@ Points of the review worth a second look if something looks wrong: cube-face ori
 ## 8. Not tested yet (summary)
 
 USB keyboard and mouse, networking, the system software keyboard, main-callbacks mode, controllers other than the GamePad, reading
-files bundled in the `.wuhb`, the `PKGBUILD` with `makepkg`, running the static build and the module on different Aroma versions, and **porting a
+files bundled in the `.wuhb`, running the static build and the module on different Aroma versions, and **porting a
 real third-party game**. If you try one of these, a report (works / does not work) is a contribution: see [CONTRIBUTING.md](../CONTRIBUTING.md).
