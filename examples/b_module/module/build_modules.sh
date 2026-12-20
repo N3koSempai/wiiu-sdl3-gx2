@@ -11,7 +11,7 @@ for n in ${@:-500 1500 3000 6000}; do
   {
     echo '#include <wums.h>'
     echo "WUMS_MODULE_EXPORT_NAME(\"homebrew_probe$n\");"
-    echo 'WUMS_MODULE_AUTHOR("proyecto-wiiu"); WUMS_MODULE_VERSION("0.1"); WUMS_MODULE_LICENSE("MIT");'
+    echo 'WUMS_MODULE_AUTHOR("N3koSempai"); WUMS_MODULE_VERSION("0.1"); WUMS_MODULE_LICENSE("MIT");'
     echo "WUMS_MODULE_DESCRIPTION(\"Prueba H6: $n exports\");"
     echo "int probe_data_value = $n;"
     echo 'WUMS_EXPORT_DATA(probe_data_value);'

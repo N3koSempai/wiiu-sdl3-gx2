@@ -99,7 +99,8 @@ Import library of the SDL3 module (version $VER): link your app with it instead 
 zlib license (see LICENSE). The module itself (sdl3.wms) is a separate download under the GPL-3.0-or-later. Guide: docs/GETTING_STARTED.md in the repository.
 EOT
 tar -C "$S/lib" -czf "$OUTD/libSDL3_module-$VER.tar.gz" "libSDL3_module-$VER"
-cp "$NOTES" "$OUTD/RELEASE_NOTES.md"
+sed "s/{{WMS_SHA256}}/$WMS_SHA/g" "$NOTES" > "$OUTD/RELEASE_NOTES.md"   # the notes name the exact module file that was tested
+! grep -q "{{" "$OUTD/RELEASE_NOTES.md" || die "the release notes still have an unfilled {{placeholder}}"
 rm -rf "$S"
 ( cd "$OUTD" && sha256sum *.zip *.tar.gz RELEASE_NOTES.md > SHA256SUMS )
 echo "$WMS_SHA  wiiu/environments/aroma/modules/sdl3.wms  (inside sdl3-module-$VER.zip; the file that passed the console round)" >> "$OUTD/SHA256SUMS"
