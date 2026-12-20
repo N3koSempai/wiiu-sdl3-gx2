@@ -39,9 +39,6 @@ fi
 
 step "5/9 static package"
 tools/build-portlib.sh
-# (count, do not use `grep -q`: its early exit would SIGPIPE `strings` and, under pipefail, make a real leak look like "no match")
-[ "$(strings -a workspace/portlib/stage/opt/devkitpro/portlibs/wiiu/lib/libSDL3.a | grep -cE "$HOME|/home/[a-z]" || true)" = 0 ] \
-  || die "the static package contains a local path"
 
 step "6/9 module and import library"
 tools/isolate-sdl.sh

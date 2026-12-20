@@ -22,6 +22,8 @@ rm -rf "$STAGE"; mkdir -p "$PREFIX" "$OUT/obj"
 
 # 1. SDL's own install (headers, libSDL3.a, cmake config, pkg-config), exactly as built by tools/build-sdl.sh
 cmake --install workspace/sdl_build --prefix "$PWD/$PREFIX" >/dev/null
+# SDL writes into sdl3.pc the prefix it was installed with, i.e. our staging directory. A package must say where it will really live.
+sed -i "s|^prefix=.*|prefix=/$PREFIX_REL|" "$PREFIX/lib/pkgconfig/sdl3.pc"
 
 # 2. Our driver, compiled like the rest of the project, and added to the SAME archive: SDL_gpu.o references PrivateGPUDriver
 #    (strong reference), so the linker pulls the driver out of libSDL3.a on demand and the app needs nothing else.
@@ -37,9 +39,11 @@ $AR rs "$PREFIX/lib/libSDL3.a" "$OUT/obj/gx2_driver.o" 2>/dev/null
 # Release hygiene: the debug info records the absolute paths of the machine that built the library (home folder, toolchain location).
 # A published package must not carry them, so strip the debug sections (symbols stay, so linking and backtraces still work).
 "$DEVKITPPC/bin/powerpc-eabi-strip" --strip-debug "$PREFIX/lib/libSDL3.a" "$PREFIX/lib/libSDL3_test.a" 2>/dev/null
-# (count the matches instead of `grep -q`: an early exit would SIGPIPE `strings` and, under pipefail, hide the very leak being looked for)
-if [ "$(strings -a "$PREFIX/lib/libSDL3.a" | grep -cE "$HOME|/home/[a-z]" || true)" != 0 ]; then
-  echo "WARNING: the package still contains a local path:"; strings -a "$PREFIX/lib/libSDL3.a" | grep -E "$HOME|/home/[a-z]" | sort -u | head -3 || true
+# Check EVERY file of the package (text and binary) for a path of this machine. (-l lists files and stops at the first hit in each, no pipes that could SIGPIPE.)
+# (Only THIS machine's paths: a generic "/home/" would also flag SDL's own documentation, which has example paths and URLs with that text.)
+leaks="$(grep -rlF -e "$PWD" -e "$HOME/" "$STAGE" 2>/dev/null | sort -u || true)"
+if [ -n "$leaks" ]; then
+  echo "ERROR: the package contains a path of the build machine, in:" >&2; echo "$leaks" | sed "s|^|  |" >&2; exit 1
 fi
 
 # 3. Licenses and a note about what this package is
