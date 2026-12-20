@@ -2,7 +2,7 @@
 # Assembles the files of a release from the products of tools/ci-build.sh and checks them. It only PACKAGES: it does not build.
 #
 #   tools/ci-build.sh                                   # build everything from the commit you are releasing
-#   tools/package-release.sh --tested-on-hardware       # ... after the console round passed on THAT build
+#   tools/package-release.sh --tested-on-hardware=<sha256 of the sdl3.wms that passed the console round>
 #   tools/package-release.sh --allow-untagged ...       # dry run: skip the "HEAD must be the release tag" check
 #
 # Output: workspace/release/<version>/
@@ -11,13 +11,13 @@
 #   libSDL3_module-<version>.tar.gz   the import library for developers (zlib)
 #   RELEASE_NOTES.md, SHA256SUMS
 #
-# It refuses to continue unless: you passed --tested-on-hardware (a statement that a person ran the console tests on this very
-# build), the tree is clean and HEAD is the tag v<version>, the products come from HEAD, the release notes have no DRAFT marker, and the
+# It refuses to continue unless: you passed --tested-on-hardware=<sha256> and the sdl3.wms to be released has exactly that hash (so the file that
+# ships is byte for byte the one that ran on a console), the tree is clean and HEAD is the tag v<version>, the products come from HEAD, the release notes have no DRAFT marker, and the
 # module does not contain a local path, diagnostic code or a wrong license.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-HW=0; TAGGED=1
-for a in "$@"; do case "$a" in --tested-on-hardware) HW=1;; --allow-untagged) TAGGED=0;; -h|--help) sed -n 2,19p "$0"; exit 0;; *) echo "unknown option: $a"; exit 1;; esac; done
+HW=""; TAGGED=1
+for a in "$@"; do case "$a" in --tested-on-hardware=*) HW="${a#*=}";; --allow-untagged) TAGGED=0;; -h|--help) sed -n 2,19p "$0"; exit 0;; *) echo "unknown option: $a"; exit 1;; esac; done
 die() { echo "REFUSED: $*" >&2; exit 1; }
 
 VER="$(sed -n 's/^pkgver=\([0-9][0-9.]*\).*/\1/p' packaging/wiiu-sdl3-gx2/PKGBUILD | head -1)"
@@ -25,9 +25,11 @@ VER="$(sed -n 's/^pkgver=\([0-9][0-9.]*\).*/\1/p' packaging/wiiu-sdl3-gx2/PKGBUI
 ART=workspace/ci-artifacts
 NOTES="docs/releases/$VER.md"
 
-[ $HW = 1 ] || die "pass --tested-on-hardware to confirm the console tests were run on this build (a green CI build is not enough)"
+[ -n "$HW" ] || die "pass --tested-on-hardware=<sha256 of the sdl3.wms that passed the console round> (a green CI build is not enough)"
 for f in "$ART/sdl3.wms" "$ART/libSDL3_module.a" "$ART/BUILT_FROM"; do [ -f "$f" ] || die "$f is missing: run tools/ci-build.sh first"; done
 ls "$ART"/wiiu-sdl3-gx2-"$VER"-*.tar.gz >/dev/null 2>&1 || die "the static package for $VER is missing in $ART: run tools/ci-build.sh first"
+WMS_SHA="$(sha256sum "$ART/sdl3.wms" | cut -d" " -f1)"
+[ "$WMS_SHA" = "$HW" ] || die "the sdl3.wms to release has sha256 $WMS_SHA, but the one tested on the console had $HW: test the file that will be published"
 [ -f "$NOTES" ] || die "write the release notes in $NOTES"
 ! grep -q "DRAFT" "$NOTES" || die "$NOTES still has a DRAFT marker: review it and remove the marker"
 
@@ -100,4 +102,5 @@ tar -C "$S/lib" -czf "$OUTD/libSDL3_module-$VER.tar.gz" "libSDL3_module-$VER"
 cp "$NOTES" "$OUTD/RELEASE_NOTES.md"
 rm -rf "$S"
 ( cd "$OUTD" && sha256sum *.zip *.tar.gz RELEASE_NOTES.md > SHA256SUMS )
+echo "$WMS_SHA  wiiu/environments/aroma/modules/sdl3.wms  (inside sdl3-module-$VER.zip; the file that passed the console round)" >> "$OUTD/SHA256SUMS"
 echo; echo "release $VER ready in $OUTD:"; ls -la "$OUTD" | awk 'NR>1{print "  "$5"  "$9}'
