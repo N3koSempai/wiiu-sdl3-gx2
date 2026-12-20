@@ -1,34 +1,48 @@
-# SDL 3.4.19 (dborth/SDL, branch wut-port) + SDL_gpu driver on top of GX2, as ONE static libSDL3.a for the Wii U.
+# Maintainer: N3koSempai
 #
-# This recipe builds from the project tree it lives in (packaging/wiiu-sdl3-gx2/ -> ../..): there is no public source URL yet.
-# When there is one, replace the local build with a `source=()` entry and the same two steps (see tools/build-portlib.sh).
+# SDL 3.4.19 (dborth/SDL, branch wut-port, unmodified) + an SDL_gpu driver on top of GX2, as ONE static libSDL3.a for the Wii U.
+# It replaces the stock wiiu-sdl3 library: same API and file names, with SDL_gpu available. This package contains NO WiiUModuleSystem
+# code (that is only in the Aroma module sdl3.wms): it is zlib-licensed.
 #
-#   cd packaging/wiiu-sdl3-gx2 && makepkg -f          (needs the devkitPro toolchain environment)
+#   cd packaging/wiiu-sdl3-gx2 && makepkg -f        (needs the devkitPro environment: devkitPPC, wut, wiiu-cmake, and cmake)
 #
-# It replaces the stock wiiu-sdl3 library: same API and file names, with SDL_gpu available.
+# To build an unreleased commit instead of the release tag (used to test this recipe before a tag exists):
+#   WIIU_SDL3_GX2_REPO=file:///path/to/clone WIIU_SDL3_GX2_REF=commit=<sha> makepkg -f
 
 pkgname=wiiu-sdl3-gx2
-pkgver=1.0.0          # this package's own version (not SDL's); it contains SDL 3.4.19
+pkgver=1.0.0          # this package's own version (not SDL's); it contains SDL 3.4.19. Keep in sync with tools/build-portlib.sh
 pkgrel=1
 pkgdesc="SDL3 for Wii U with an SDL_gpu driver on top of GX2 (static library)"
 arch=('any')
 url="https://github.com/N3koSempai/wiiu-sdl3-gx2"
 license=('zlib')
 options=(!strip staticlibs)
-makedepends=('dkp-toolchain-vars' 'wut' 'wiiu-cmake')
+makedepends=('dkp-toolchain-vars' 'wiiu-cmake' 'wut')
 depends=('wut')
 provides=('wiiu-sdl3=3.4.19')
 conflicts=('wiiu-sdl3')
 groups=('wiiu-portlibs')
 
-_root="$startdir/../.."
+_repo="${WIIU_SDL3_GX2_REPO:-https://github.com/N3koSempai/wiiu-sdl3-gx2.git}"
+_ref="${WIIU_SDL3_GX2_REF:-tag=v$pkgver}"
+_sdl_commit=3696e7857ed23caf6e8d9a0d1387534ce4e0af53        # SDL 3.4.19, branch wut-port (see tools/fetch-externals.sh)
+
+source=("$pkgname::git+${_repo}#${_ref}"
+        "SDL::git+https://github.com/dborth/SDL.git#commit=${_sdl_commit}")
+sha256sums=('SKIP' 'SKIP')      # git sources are pinned by tag / commit, not by a checksum
+
+prepare() {
+  # The build scripts expect SDL under external/ (that is where tools/fetch-externals.sh puts it).
+  mkdir -p "$srcdir/$pkgname/external"
+  ln -sfn "$srcdir/SDL" "$srcdir/$pkgname/external/SDL"
+}
 
 build() {
-  cd "$_root"
+  cd "$srcdir/$pkgname"
   PKGVER=$pkgver PKGREL=$pkgrel tools/build-portlib.sh
 }
 
 package() {
   mkdir -p "$pkgdir/opt/devkitpro/portlibs/wiiu"
-  cp -a "$_root/workspace/portlib/stage/opt/devkitpro/portlibs/wiiu/." "$pkgdir/opt/devkitpro/portlibs/wiiu/"
+  cp -a "$srcdir/$pkgname/workspace/portlib/stage/opt/devkitpro/portlibs/wiiu/." "$pkgdir/opt/devkitpro/portlibs/wiiu/"
 }

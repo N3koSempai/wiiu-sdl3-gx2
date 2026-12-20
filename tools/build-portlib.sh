@@ -44,6 +44,7 @@ fi
 
 # 3. Licenses and a note about what this package is
 mkdir -p "$PREFIX/share/licenses/$PKGNAME"
+cp LICENSE "$PREFIX/share/licenses/$PKGNAME/LICENSE"   # this project (zlib)
 cp "$SDLSRC/LICENSE.txt" "$PREFIX/share/licenses/$PKGNAME/LICENSE-SDL.txt" 2>/dev/null || cp "$SDLSRC"/LICEN[CS]E* "$PREFIX/share/licenses/$PKGNAME/" 2>/dev/null || true
 cat > "$PREFIX/share/licenses/$PKGNAME/README" <<EOF
 $PKGNAME $PKGVER-$PKGREL
