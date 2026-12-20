@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
-# wiiu-shaderc: compila un par de shaders (vértice + fragmento) a un .gsh de Wii U con un solo comando.
+# wiiu-shaderc: compiles a vertex + fragment shader pair into one Wii U .gsh file with a single command.
 #
-#   tools/wiiu-shaderc -vs <vertex> -fs <fragment> -o <salida.gsh> [opciones]
+#   tools/wiiu-shaderc -vs <vertex> -fs <fragment> -o <output.gsh> [options]
 #
-# Entradas aceptadas (el tipo se deduce de la extensión):
-#   .spv                       SPIR-V (por ejemplo, los de SDL_gpu_examples)
-#   .vert .frag .glsl          GLSL (Vulkan, #version 450); convención SDL_gpu de sets/bindings
-#   .hlsl                      HLSL (vía glslang, punto de entrada "main" por defecto)
-# Cadena: entrada -> SPIR-V -> (comprobación de funciones no soportadas) -> SPIRV-Cross (GLSL 330)
-#         -> CafeGLSL (glslcompiler, SIEMPRE en modo BLOCK) -> .gsh
+# Accepted inputs (the type is taken from the extension):
+#   .spv                       SPIR-V (for example, the ones shipped with SDL_gpu_examples)
+#   .vert .frag .glsl          GLSL (Vulkan, #version 450); SDL_gpu's set/binding convention
+#   .hlsl                      HLSL (through glslang, entry point "main" by default)
+# Pipeline: input -> SPIR-V -> (check for unsupported features) -> SPIRV-Cross (GLSL 330)
+#           -> CafeGLSL (glslcompiler, ALWAYS in block mode) -> .gsh
 #
-# Opciones:
-#   -e <nombre>       punto de entrada para HLSL (por defecto main)
-#   --keep <dir>      conserva los intermedios (.spv, .glsl) en <dir>
-#   -q                silencioso (solo errores)
-#   -h                esta ayuda
-# Código de salida: 0 = OK; 1 = error de uso; 2 = shader con funciones no soportadas; 3 = fallo de compilación.
+# Options:
+#   -e <name>         HLSL entry point (default: main)
+#   --keep <dir>      keep the intermediate files (.spv, .glsl) in <dir>
+#   -q                quiet (errors only)
+#   -h                this help
+# Exit code: 0 = OK; 1 = usage error; 2 = the shader uses features GX2 does not support; 3 = compilation failed.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 GLSLC="${GLSLCOMPILER:-$ROOT/external/cafeglsl-release/linux/cafeglsl-1.0.0-rc1-linux-x86_64/bin/glslcompiler}"
@@ -23,7 +23,7 @@ SC="${SPIRVCROSS:-$(command -v spirv-cross || echo "$HOME/.local/opt/spirv-cross
 GLSLANG="${GLSLANG:-glslangValidator}"
 
 VS=""; FS=""; OUT=""; ENTRY="main"; KEEP=""; QUIET=0
-usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; }
 while [ $# -gt 0 ]; do
   case "$1" in
     -vs) VS="${2:-}"; shift 2;;
@@ -33,56 +33,56 @@ while [ $# -gt 0 ]; do
     --keep) KEEP="${2:-}"; shift 2;;
     -q)  QUIET=1; shift;;
     -h|--help) usage; exit 0;;
-    *) echo "wiiu-shaderc: opción desconocida: $1 (usa -h)" >&2; exit 1;;
+    *) echo "wiiu-shaderc: unknown option: $1 (use -h)" >&2; exit 1;;
   esac
 done
-[ -n "$VS" ] && [ -n "$FS" ] && [ -n "$OUT" ] || { echo "wiiu-shaderc: faltan -vs, -fs o -o (usa -h)" >&2; exit 1; }
+[ -n "$VS" ] && [ -n "$FS" ] && [ -n "$OUT" ] || { echo "wiiu-shaderc: -vs, -fs or -o is missing (use -h)" >&2; exit 1; }
 for t in "$GLSLC" "$SC"; do [ -x "$t" ] || { echo "wiiu-shaderc: cannot find $t (see docs/SHADERS.md)" >&2; exit 1; }; done
-for t in "$GLSLANG" spirv-val spirv-dis; do command -v "$t" >/dev/null || { echo "wiiu-shaderc: falta la herramienta '$t' en el PATH" >&2; exit 1; }; done
+for t in "$GLSLANG" spirv-val spirv-dis; do command -v "$t" >/dev/null || { echo "wiiu-shaderc: the tool '$t' is not on the PATH" >&2; exit 1; }; done
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 say() { [ "$QUIET" = 1 ] || echo "wiiu-shaderc: $*"; }
 fail() { echo "wiiu-shaderc: ERROR [$1]: $2" >&2; exit "${3:-3}"; }
 
-# to_spv <entrada> <etapa vert|frag> <salida.spv>
+# to_spv <input> <stage vert|frag> <output.spv>
 to_spv() {
   local in="$1" stage="$2" out="$3"
-  [ -f "$in" ] || fail "$stage" "no existe el archivo $in" 1
+  [ -f "$in" ] || fail "$stage" "the file $in does not exist" 1
   case "$in" in
-    *.comp*) fail "$stage" "$in es un compute shader: GX2 no tiene compute shaders" 2;;
-    *.geom*) fail "$stage" "$in es un geometry shader: GX2 no tiene geometry shaders" 2;;
-    *.tesc*|*.tese*) fail "$stage" "$in es de tessellation: GX2 no tiene tessellation" 2;;
+    *.comp*) fail "$stage" "$in is a compute shader: GX2 has no compute shaders" 2;;
+    *.geom*) fail "$stage" "$in is a geometry shader: GX2 has no geometry shaders" 2;;
+    *.tesc*|*.tese*) fail "$stage" "$in is a tessellation shader: GX2 has no tessellation" 2;;
   esac
   case "$in" in
     *.spv) cp "$in" "$out";;
     *.hlsl)
       "$GLSLANG" -D -V -S "$stage" -e "$ENTRY" --hlsl-iomap "$in" -o "$out" >"$TMP/log" 2>&1 \
-        || fail "$stage" "glslang no pudo compilar el HLSL $in:$(echo; sed 's/^/    /' "$TMP/log" | head -20)";;
+        || fail "$stage" "glslang could not compile the HLSL $in:$(echo; sed 's/^/    /' "$TMP/log" | head -20)";;
     *.vert|*.frag|*.glsl)
       "$GLSLANG" -V -S "$stage" "$in" -o "$out" >"$TMP/log" 2>&1 \
-        || fail "$stage" "glslang no pudo compilar el GLSL $in:$(echo; sed 's/^/    /' "$TMP/log" | head -20)";;
-    *) fail "$stage" "extensión no reconocida en $in (usa .spv, .vert, .frag, .glsl o .hlsl)" 1;;
+        || fail "$stage" "glslang could not compile the GLSL $in:$(echo; sed 's/^/    /' "$TMP/log" | head -20)";;
+    *) fail "$stage" "unrecognized extension in $in (use .spv, .vert, .frag, .glsl or .hlsl)" 1;;
   esac
-  spirv-val "$out" >"$TMP/log" 2>&1 || fail "$stage" "SPIR-V inválido en $in:$(echo; sed 's/^/    /' "$TMP/log" | head -10)"
+  spirv-val "$out" >"$TMP/log" 2>&1 || fail "$stage" "invalid SPIR-V in $in:$(echo; sed 's/^/    /' "$TMP/log" | head -10)"
 }
 
-# check_supported <spv> <etapa>: rechaza lo que la GPU de la Wii U (GX2) no puede hacer, con un mensaje claro.
+# check_supported <spv> <stage>: rejects what the Wii U GPU (GX2) cannot do, with a clear message.
 check_supported() {
   local spv="$1" stage="$2" bad="" dis; dis="$TMP/$stage.dis"
   spirv-dis "$spv" > "$dis"
-  grep -q "OpCapability Geometry" "$dis"            && bad+=$'\n    - geometry shaders: GX2 no los tiene'
-  grep -q "OpCapability Tessellation" "$dis"        && bad+=$'\n    - tessellation: GX2 no la tiene'
-  grep -q "OpExecutionModel GLCompute" "$dis"       && bad+=$'\n    - compute: GX2 no tiene compute shaders'
-  grep -Eq "OpTypeImage [^ ]+ [A-Za-z0-9]+ [012] [01] [01] 2 " "$dis" && bad+=$'\n    - imágenes de almacenamiento (imageLoad/imageStore, RWTexture): GX2 no las soporta en shaders gráficos'
+  grep -q "OpCapability Geometry" "$dis"            && bad+=$'\n    - geometry shaders: GX2 does not have them'
+  grep -q "OpCapability Tessellation" "$dis"        && bad+=$'\n    - tessellation: GX2 does not have it'
+  grep -q "OpExecutionModel GLCompute" "$dis"       && bad+=$'\n    - compute: GX2 has no compute shaders'
+  grep -Eq "OpTypeImage [^ ]+ [A-Za-z0-9]+ [012] [01] [01] 2 " "$dis" && bad+=$'\n    - storage images (imageLoad/imageStore, RWTexture): GX2 does not support them in graphics shaders'
   grep -q "OpCapability SampleRateShading\|OpCapability MultiViewport\|OpCapability MultiView" "$dis" \
-                                                    && bad+=$'\n    - sample-rate shading / multiviewport / multiview: no soportados'
-  # Storage buffers (SSBO): StorageBuffer (SPIR-V 1.3+) o Uniform con BufferBlock (anterior).
-  grep -Eq "OpVariable .* StorageBuffer" "$dis"   && bad+=$'\n    - storage buffers (SSBO): GX2 no los soporta'
-  grep -Eq "OpDecorate .* BufferBlock" "$dis"       && bad+=$'\n    - storage buffers (SSBO, BufferBlock): GX2 no los soporta'
-  grep -q "OpCapability Int64\b\|OpCapability Float64" "$dis" && bad+=$'\n    - tipos de 64 bits (int64/double): GX2 no los soporta'
-  grep -Eq "OpTypeImage .* Cube 1 [01] " "$dis" && bad+=$'\n    - arrays de cubemaps: GX2 no tiene esa dimensión'
+                                                    && bad+=$'\n    - sample-rate shading / multiviewport / multiview: not supported'
+  # Storage buffers (SSBO): StorageBuffer (SPIR-V 1.3+) or Uniform with BufferBlock (older).
+  grep -Eq "OpVariable .* StorageBuffer" "$dis"   && bad+=$'\n    - storage buffers (SSBO): GX2 does not support them'
+  grep -Eq "OpDecorate .* BufferBlock" "$dis"       && bad+=$'\n    - storage buffers (SSBO, BufferBlock): GX2 does not support them'
+  grep -q "OpCapability Int64\b\|OpCapability Float64" "$dis" && bad+=$'\n    - 64-bit types (int64/double): GX2 does not support them'
+  grep -Eq "OpTypeImage .* Cube 1 [01] " "$dis" && bad+=$'\n    - cubemap arrays: GX2 has no such dimension'
   if [ -n "$bad" ]; then
-    fail "$stage" "el shader usa funciones que la Wii U no soporta:$bad" 2
+    fail "$stage" "the shader uses features the Wii U does not support:$bad" 2
   fi
 }
 
@@ -92,17 +92,17 @@ check_supported "$TMP/v.spv" vertex
 check_supported "$TMP/f.spv" fragment
 
 "$SC" "$TMP/v.spv" --version 330 --no-es --no-support-nonzero-baseinstance --flip-vert-y --fixup-clipspace --output "$TMP/v.glsl" 2>"$TMP/log" \
-  || fail vertex "SPIRV-Cross no pudo traducir el shader de vértice:$(echo; sed 's/^/    /' "$TMP/log" | head -10)"
+  || fail vertex "SPIRV-Cross could not translate the vertex shader:$(echo; sed 's/^/    /' "$TMP/log" | head -10)"
 "$SC" "$TMP/f.spv" --version 330 --no-es --no-support-nonzero-baseinstance --output "$TMP/f.glsl" 2>"$TMP/log" \
-  || fail fragment "SPIRV-Cross no pudo traducir el shader de fragmento:$(echo; sed 's/^/    /' "$TMP/log" | head -10)"
+  || fail fragment "SPIRV-Cross could not translate the fragment shader:$(echo; sed 's/^/    /' "$TMP/log" | head -10)"
 
 mkdir -p "$(dirname "$OUT")"
 if ! "$GLSLC" --uniform-mode block -vs "$TMP/v.glsl" -ps "$TMP/f.glsl" -o "$OUT" >"$TMP/log" 2>&1 || [ ! -s "$OUT" ]; then
   rm -f "$OUT"
   hint=""
-  grep -q "image_load_store" "$TMP/log" && hint=$'\n  Pista: el shader usa imágenes de almacenamiento (imageLoad/imageStore o RWTexture); GX2 no las soporta.'
-  grep -q "shader_atomic\|atomic" "$TMP/log" && hint=$'\n  Pista: el shader usa operaciones atómicas; GX2 no las soporta en shaders gráficos.'
-  fail cafeglsl "CafeGLSL rechazó el shader:$(echo; grep -v '^GX2_SHADER_MODE' "$TMP/log" | sed 's/^/    /' | head -20)$hint"
+  grep -q "image_load_store" "$TMP/log" && hint=$'\n  Hint: the shader uses storage images (imageLoad/imageStore or RWTexture); GX2 does not support them.'
+  grep -q "shader_atomic\|atomic" "$TMP/log" && hint=$'\n  Hint: the shader uses atomic operations; GX2 does not support them in graphics shaders.'
+  fail cafeglsl "CafeGLSL rejected the shader:$(echo; grep -v '^GX2_SHADER_MODE' "$TMP/log" | sed 's/^/    /' | head -20)$hint"
 fi
 if [ -n "$KEEP" ]; then mkdir -p "$KEEP"; cp "$TMP/v.spv" "$TMP/f.spv" "$TMP/v.glsl" "$TMP/f.glsl" "$KEEP/"; fi
-say "OK  $OUT ($(stat -c %s "$OUT") bytes, modo BLOCK). Recuerda GX2SetShaderMode(GX2_SHADER_MODE_UNIFORM_BLOCK) si lo cargas a mano."
+say "OK  $OUT ($(stat -c %s "$OUT") bytes, block mode). Remember GX2SetShaderMode(GX2_SHADER_MODE_UNIFORM_BLOCK) if you load it by hand."

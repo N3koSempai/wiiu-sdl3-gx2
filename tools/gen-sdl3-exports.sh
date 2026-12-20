@@ -6,6 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . "$(dirname "${BASH_SOURCE[0]}")/wiiu-env.sh"
+export LC_ALL=C   # the sort order must not depend on the machine's language: the output is committed and compared by the CI
 NM="$DEVKITPPC/bin/powerpc-eabi-nm"; LIB=workspace/sdl_build/libSDL3.a
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 # Declaradas: "SDLCALL SDL_Nombre(" en las cabeceras públicas (algunas declaraciones ocupan varias líneas).

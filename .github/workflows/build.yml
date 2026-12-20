@@ -1,0 +1,40 @@
+# Builds everything and runs every check that does not need a console. It does NOT run anything on a Wii U:
+# a green result means "compiles, links, and the static checks pass". See tools/ci-build.sh for the steps.
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # The official devkitPro image: devkitPPC and wut in /opt/devkitpro, the standard layout.
+    container: devkitpro/devkitppc:latest
+    steps:
+      - name: Install the packages the scripts need
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates cmake curl git python3 xz-utils glslang-tools spirv-cross
+
+      - uses: actions/checkout@v4
+
+      - name: Build and check everything
+        run: tools/ci-build.sh
+
+      - name: Keep the build products (not tested on a console)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-build-NOT-tested-on-hardware
+          path: workspace/ci-artifacts/
+          retention-days: 14
