@@ -73,6 +73,8 @@ step "9/9 collect the results"
 rm -rf "$OUT"; mkdir -p "$OUT"
 cp workspace/portlib/wiiu-sdl3-gx2-*.tar.gz src/module/sdl3.wms workspace/sdl3_import/libSDL3_module.a "$OUT/"
 cp -r licenses "$OUT/licenses"
+# Which commit these products come from (tools/package-release.sh refuses products that do not match the commit being released)
+{ git rev-parse HEAD; [ -z "$(git status --porcelain)" ] && echo clean || echo dirty; } > "$OUT/BUILT_FROM" 2>/dev/null || echo unknown > "$OUT/BUILT_FROM"
 cat > "$OUT/README.txt" <<EOF
 Built by tools/ci-build.sh. This is a CONTINUOUS-INTEGRATION build: it compiles and passes the static checks, but it has NOT been run on a
 Wii U. Do not treat it as a release. Releases are made from a build that was tested on a console (see CONTRIBUTING.md).
