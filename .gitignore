@@ -1,0 +1,17 @@
+# repos clonados externos (cada uno con su propio git)
+external/
+# binarios y datos generados
+emulador/
+workspace/
+**/build/
+*.wuhb
+*.rpx
+*.wms
+*.elf
+# fotos de resultados de consola (se conservan en disco, no en git)
+result_wiiu_test/
+shaders/out/
+# apuntes privados del desarrollo (no se publican)
+private/
+# otras salidas de compilación
+**/build_*/

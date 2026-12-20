@@ -1,0 +1,100 @@
+# SDL3 for the Wii U, on top of GX2
+
+> **How this project was made.** This project was made with **supervised AI and manual testing on a real Wii U**.
+> Approximate share of the work, as estimated by the maintainer:
+>
+> | Model | Role | Share |
+> |---|---|---|
+> | Claude Sonnet 5.5 | planning and development | 60 % |
+> | Claude Opus 5.5 | resolving blocking problems | 25 % |
+> | DeepSeek V4 Flash | searching for references | 5 % |
+> | a local model ("tiel code") | creating the workspace | 10 % |
+>
+> The AI wrote and debugged the code; every result that says "verified on hardware" was checked by a person on a physical console.
+> Anything not marked that way has **not** been run on a console. See [Status](#status) and [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
+
+SDL3 is the cross-platform multimedia library used by thousands of games and tools. This project makes it usable on the **Wii U**
+(homebrew, running under [Aroma](https://aroma.foryour.cafe/)) so that an existing SDL3 program can be ported without writing
+GX2 code, and so that new programs can use SDL's modern GPU API (`SDL_gpu`) on this console.
+
+## What is in the box
+
+| Piece | What it is |
+|---|---|
+| **SDL 3.4.19** | The [`wut-port`](https://github.com/dborth/SDL/tree/wut-port) branch of SDL, **unmodified**: video through GX2, audio through AX, GamePad / touch / USB input, threads, files. |
+| **SDL_gpu driver for GX2** (`src/gpu_gx2`) | Our own backend that translates SDL's GPU API (pipelines, render passes, textures, uniform buffers) to GX2. Linked from outside SDL. |
+| **`wiiu-shaderc`** (`tools/wiiu-shaderc`) | Converts GLSL, HLSL or SPIR-V shaders to the `.gsh` binaries the Wii U GPU needs. |
+| **The Aroma module** `sdl3.wms` | SDL3 as an Aroma module: installed once on the SD card, shared by every app. Apps are tiny (tens of KB) because SDL is not inside them. |
+| **Import library** `libSDL3_module.a` | What an app links against to call the module. |
+| **Static portlib** `wiiu-sdl3-gx2` | The same SDL + GPU driver as an ordinary static library for devkitPro, for apps that should not depend on the module, and for testing in Cemu. |
+
+Two ways to ship an app:
+
+| | Module (`sdl3.wms`) | Static library |
+|---|---|---|
+| App size | small (~60 KB for a hello world) | larger (~600 KB) |
+| User must install | `sdl3.wms` once, then restart Aroma | nothing |
+| Works in the Cemu emulator | **no** (Cemu does not load Aroma modules) | yes |
+| SDL can be updated without rebuilding the app | yes, within the same ABI | no |
+
+## Status
+
+**Version 1.0.0.** Verified on one Wii U, with one set of test apps:
+
+- SDL 2D renderer and the whole `SDL_gpu` path (textures, 3D, depth/stencil, instancing, render targets, mipmaps, blits).
+- Threads, mutexes, semaphores, files on the SD card, audio output, GamePad buttons / sticks / D-pad, rumble, GamePad touch screen.
+- Clean exit to the Wii U menu, several apps in a row, and a clear error message when the module is not installed.
+
+**Not available** (the console has no such feature, or it is not implemented yet): compute shaders, storage buffers/textures, indirect
+draws, MSAA, BC6H/BC7/ASTC textures, HDR, more than two windows. **Not tested yet**: USB keyboard and mouse, networking, SDL's
+main-callbacks mode, several controllers. The full, honest list is in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
+
+No real third-party game has been ported yet. The test apps cover the API well; a real game uses everything at once, and that is
+where problems that are still unknown are most likely to appear.
+
+## Documentation
+
+| Document | For |
+|---|---|
+| [docs/INSTALL.md](docs/INSTALL.md) | Users: installing the module on the console. |
+| [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) | Developers: building, a first app, windows, shaders, packaging. |
+| [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) | What works, what does not, what is not implemented yet, and notes. |
+| [docs/SHADERS.md](docs/SHADERS.md) | The shader tool and the rules shaders must follow. |
+| [docs/MODULE_INTERNALS.md](docs/MODULE_INTERNALS.md) | How the Aroma module works, and the bugs that taught us how not to build one. |
+| [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md) | What the project is built from, and under which licenses. |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Building, testing on hardware, conventions, small tasks to start with. |
+
+The project's working notes (decisions, open questions, test results, the roadmap) are in [`docs/notes-es/`](docs/notes-es/). **They are in
+Spanish** and are kept as a record; the documents listed above are the maintained, English documentation.
+
+## Building from source (short version)
+
+You need a Linux machine with devkitPro (devkitPPC, wut, WUMS). Details in [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).
+
+```sh
+tools/fetch-externals.sh      # SDL, WUMS, CafeGLSL at the tested versions -> external/
+tools/install-wums.sh         # only for the module: builds and installs WUMS
+tools/build-sdl.sh            # SDL 3.4.19 for the Wii U  -> workspace/sdl_build/libSDL3.a
+tools/build-portlib.sh        # static package            -> workspace/portlib/wiiu-sdl3-gx2-1.0.0-1.tar.gz
+tools/isolate-sdl.sh          # SDL's global state, ready for a module
+tools/wiiu-make.sh -C src/module   # the Aroma module     -> src/module/sdl3.wms
+tools/gen-sdl3-import.sh      # import library            -> workspace/sdl3_import/libSDL3_module.a
+```
+
+## License
+
+The code written for this project is under the **zlib license** (the same as SDL): see [LICENSE](LICENSE). It lets you use it for any purpose,
+including commercial apps, with no attribution required in your program, as long as you do not claim it as your own and you mark modified
+source copies as such.
+
+Third-party code keeps its own license, and one point matters if you redistribute the module: **`sdl3.wms` is linked with `libwums` (LGPL-3.0)**,
+so a release of it must include that license's text and say where to get the source. Everything is listed in
+[docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md). SDL itself (zlib) is included unmodified under `external/SDL`; CafeGLSL, the shader
+compiler this project builds on, is a Mesa fork under a mix of permissive licenses.
+
+## Credits
+
+SDL (Sam Lantinga and contributors); the Wii U port of SDL3 by [dborth](https://github.com/dborth/SDL); [wut](https://github.com/devkitPro/wut)
+and devkitPro; [Aroma](https://github.com/wiiu-env/Aroma), WUMSLoader and WiiUModuleSystem by Maschell and the wiiu-env team;
+[CafeGLSL](https://github.com/Exzap/CafeGLSL) by Exzap; [SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross) and glslang by Khronos.
+The Cemu emulator was used for early development.

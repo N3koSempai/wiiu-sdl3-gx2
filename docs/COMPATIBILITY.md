@@ -1,0 +1,241 @@
+# Compatibility, limits and what is not implemented
+
+> Built with supervised AI and manual testing on a real Wii U. See the [README](../README.md#sdl3-for-the-wii-u-on-top-of-gx2).
+
+What works, what does not, and why. Every ✔ below was **run on a physical Wii U** by a person unless the line says otherwise.
+Tested: one console, Aroma, SDL 3.4.19, module 1.0.0, the apps in `examples/`.
+
+| Mark | Meaning |
+|---|---|
+| ✔ | Verified on a real console |
+| ◐ | Works, with a caveat you should read |
+| ✘ | Not possible: the console's hardware or system software has no such feature |
+| ○ | Not implemented yet (it could be; see [section 5](#5-advanced-whats-not-implemented-and-what-could-be-done)) |
+| ? | Not tested yet |
+
+---
+
+## 1. Summary
+
+| Area | Status |
+|---|---|
+| Window, TV and GamePad output | ✔ (a window is on the TV by default; see the window-target note) |
+| SDL 2D renderer (`SDL_Renderer`) | ✔ |
+| SDL_gpu: textures, 3D, depth/stencil, instancing, render targets, mipmaps, blits | ✔ |
+| SDL_gpu: compute, storage buffers/textures, indirect draw | ✘ |
+| SDL_gpu: MSAA | ○ (runs at 1×) |
+| Shaders | ◐ only precompiled `.gsh`, made with `wiiu-shaderc` |
+| Threads, mutexes, semaphores, timers | ✔ |
+| Files on the SD card | ✔ |
+| Audio output | ✔ |
+| GamePad buttons, sticks, D-pad, rumble, touch | ✔ (touch: see the window-target note) |
+| USB keyboard / mouse | ? |
+| Network, system keyboard, main-callbacks mode, other controllers | ? |
+| OpenGL, OpenGL ES, Vulkan | ✘ (no backend exists) |
+
+---
+
+## 2. SDL subsystems
+
+Test: `examples/sdl3_module_tests/src/m5_subsystems.c`, run once with SDL linked statically and once through the module.
+Results were the same both ways.
+
+| Subsystem | | Details |
+|---|---|---|
+| Threads (`SDL_CreateThread`, `SDL_WaitThread`) | ✔ | 3 threads, return values correct |
+| Mutexes, atomics, semaphores | ✔ | 3 threads × 2000 increments, exact |
+| Timing | ✔ | `SDL_Delay(100)` takes 100 ms; performance counter agrees |
+| Files on the SD card | ✔ | write, read back, seek, `SDL_GetPathInfo`, `SDL_EnumerateDirectory`, `SDL_RemovePath` (64 KiB) |
+| Paths | ✔ | `SDL_GetBasePath()` = `fs:/vol/external01/`; **relative paths work** |
+| Audio output | ✔ | AX at 48 kHz, stereo; the device consumed what was queued; 0 underruns in the test |
+| GamePad: buttons, two sticks, D-pad | ✔ | one "Wii U Controller 1": 17 buttons, 4 axes, 1 hat; SDL's gamepad mapping applies |
+| GamePad rumble | ◐ | `SDL_RumbleJoystick` is accepted |
+| GamePad touch screen | ◐ | works **only if the window is shown on the GamePad** (next section) |
+| System info | ✔ | `SDL_GetSystemRAM()` reports 921 MiB; 3 CPU cores |
+| USB keyboard and mouse | ? | the code starts and stops cleanly; no device was connected during the test |
+| Network (sockets) | ? | |
+| System software keyboard (`SDL_StartTextInput`) | ? | the Wii U port implements it; not run |
+| `SDL_MAIN_USE_CALLBACKS` (main callbacks) | ? | exported; not run |
+| Several controllers (Pro Controller, Wii Remote…) | ? | |
+| Audio recording | ✘ | a non-goal of the port |
+| Reading files bundled inside the `.wuhb` | ? | keep data files on the SD card for now |
+| SDL3_image / SDL3_ttf / SDL3_mixer | ✘ | no Wii U builds exist; build them yourself as static libraries |
+
+### The window target (TV / GamePad)
+
+A normal window is shown on the **TV only**, and **the GamePad's touch screen only reaches a window shown on the GamePad**. Choose
+the screen before creating the window:
+
+```c
+SDL_SetHint("SDL_WIIU_WINDOW_TARGET", "both");    /* "tv" (default) | "gamepad" | "both" */
+```
+
+or per window with the creation property `"SDL.window.create.wiiu.target"`. Both names live in an **internal header of the Wii U port**,
+not in `SDL3/SDL_hints.h`; write them as strings. Two windows at most (see below).
+
+---
+
+## 3. SDL_gpu
+
+SDL's GPU API runs on our own backend (`src/gpu_gx2`), named `"gx2"`. Create the device with `SDL_GPU_SHADERFORMAT_PRIVATE`. The
+backend is chosen whenever SDL's video driver is the Wii U one.
+
+### What works
+
+Verified by a 68-test suite that reads its own render targets back (`examples/gpu_suite`: 61 passed on the first console run; the 7 failures
+were wrong expectations in the tests and a few driver details, fixed, and the re-run of those passes) and by the public
+`SDL_gpu_examples` (section 7).
+
+| Feature | |
+|---|---|
+| Graphics pipelines, vertex/index buffers, instancing, indexed draws | ✔ |
+| Uniform data (`SDL_PushGPU*UniformData`), including before binding the pipeline | ✔ |
+| Samplers and textures: 2D, 2D array, 3D, cube | ✔ |
+| Render passes, load/store ops, MRT, depth and stencil, blend, cull, viewport, scissor | ✔ |
+| Mipmap generation, blits (including from array / 3D / cube sources, flips, scaling) | ✔ |
+| Copy passes, uploads and downloads (including partial regions and row pitch), buffer and texture copies | ✔ |
+| Render targets read back to the CPU | ✔ |
+| Dynamic buffers rewritten every frame (`cycle = true`) | ✔ |
+| Two windows (TV and GamePad) | ✔ (the second goes to the other screen) |
+
+### Texture formats
+
+| Supported | Not supported |
+|---|---|
+| 8-bit, 16-bit and 32-bit normalized, float, signed/unsigned integer formats of 1, 2 and 4 channels (as in the SDL enum); `A8`; `B5G6R5`; 8-bit sRGB; **BC1, BC2, BC3** (+ sRGB), **BC4, BC5**; depth `D16`, `D24`, `D24S8`, `D32F`, `D32F+S8` | **BC6H, BC7, ASTC** (the GPU has none); cubemap **arrays**; any format not in the left column returns `SDL_gpu/GX2: texture format not supported` |
+
+### Limits
+
+| Limit | Value / behaviour |
+|---|---|
+| Windows | 2 (TV and GamePad) |
+| Present modes | VSYNC and IMMEDIATE only |
+| Swapchain composition | SDR only (no HDR) |
+| Command buffers recording at once | 8. GX2 records in order, so use few |
+| Maximum single uniform push | 8 MiB (the ring is 3 regions of 8 MiB) |
+| Memory the driver keeps | a uniform ring of **24 MiB** in the application heap, per device |
+| Maximum viewport | 8192 × 8192 |
+| Render targets | colour and depth targets go to the console's 32 MiB fast memory (MEM1) when they fit, and to main memory otherwise |
+
+### Driver hints
+
+Set with `SDL_SetHint` before you use the feature. `SDL_GPU_GX2_RT_MEMORY` is read each time a texture is created,
+`SDL_GPU_GX2_FLIP_WINDING` and `SDL_GPU_GX2_POINT_SIZE` each time a pipeline is created, and `SDL_GPU_GX2_UBO_INVALIDATE` each time a command buffer is acquired:
+
+| Hint | Values | What it does |
+|---|---|---|
+| `SDL_GPU_GX2_RT_MEMORY` | `mem1`, `mem2`, unset = automatic | Where render targets are placed. `mem1` fails if it does not fit. |
+| `SDL_GPU_GX2_FLIP_WINDING` | `0` / `1` | Flips triangle winding if your content appears culled the wrong way. |
+| `SDL_GPU_GX2_POINT_SIZE` | a number | Point size for point lists (the hardware has no per-vertex size here). |
+| `SDL_GPU_GX2_UBO_INVALIDATE` | `perpush`, `region`, unset | How the uniform cache is invalidated. The default is fastest and validated on the console; **`perpush` is required in Cemu**. |
+
+### Performance (the project's benchmark, on the console)
+
+About **0.74 µs of CPU per draw** with two uniform pushes per draw (calling GX2 directly: 0.24 µs); 2000 draws take 8.9 % of a frame;
+10 000 draws per frame hold 60 fps; the GPU time equals direct GX2. This is a micro-benchmark, not a game. Ideas that would
+lower it further are in `docs/notes-es/POST_MVP.md` (Spanish notes).
+
+---
+
+## 4. Shaders
+
+The GPU runs **precompiled `.gsh` binaries**; nothing compiles shaders on the console in this project.
+
+- Convert on the PC with `tools/wiiu-shaderc` (GLSL, HLSL or SPIR-V in; `.gsh` out). Rules and error codes: [SHADERS.md](SHADERS.md).
+- **One `.gsh` = one vertex shader + one fragment shader.** Create two `SDL_GPUShader`s from the same bytes, one per stage.
+- Your shader source must follow SDL_gpu's binding convention (vertex uniforms in set 1; fragment textures in set 2 and uniforms in set 3).
+- Shader formats other than `SDL_GPU_SHADERFORMAT_PRIVATE` (SPIR-V, DXIL, MSL…) are **not** accepted by the device.
+- Converting the shaders of the public `SDL_gpu_examples`: 16 of 17 pairs convert, through both SPIR-V and HLSL. **The `.gsh` files made from HLSL were
+  never compared on screen against those made from SPIR-V** (the console runs used the SPIR-V ones).
+
+---
+
+## 5. Advanced: what's not implemented, and what could be done
+
+### 5.1 Not possible on this hardware / system software (✘)
+
+The driver reports these with a clear error (`SDL_gpu/GX2: not supported: …`) and never hangs.
+
+| Feature | Why | Notes |
+|---|---|---|
+| Compute shaders and compute passes | GX2 exposes no compute | compute and storage features together affect 8 of the 35 public examples |
+| Storage buffers and storage textures (read or write) | GX2 has no equivalent; CafeGLSL cannot generate them | |
+| Indirect draws (`SDL_DrawGPUPrimitivesIndirect`, indexed) | GX2 has no indirect draw | |
+| Geometry and tessellation shaders | not supported by CafeGLSL / GX2 | `wiiu-shaderc` rejects them (exit code 2) |
+| Texture formats BC6H, BC7, ASTC | the GPU does not have them | BC1–BC5 work |
+| Cubemap arrays | GX2 has no such dimension | cubemaps and 2D/3D arrays work |
+| HDR / non-SDR swapchain | the console outputs SDR | |
+| More than two windows | one per screen | |
+| 64-bit shader types, sample-rate shading, multiview, multiviewport | not supported | rejected by the shader tool |
+| OpenGL / GLES / Vulkan | no backend; the project's plan does not include one | use `SDL_Renderer` or SDL_gpu |
+| System features: audio capture | a non-goal of the SDL port | |
+
+### 5.2 Not implemented yet, but feasible (○)
+
+These are **ideas analysed on paper; none is built or tested on the console.** Effort figures are estimates.
+
+| Item | What it would take | Unblocks | Effort |
+|---|---|---|---|
+| **MSAA** | Multisampled render targets and resolve in the driver | `TriangleMSAA` runs at 1× today | medium |
+| **Read-only storage buffer, emulated** (C-1) | Rewrite the SPIR-V so a read-only buffer becomes a float-texture fetch (or a uniform block, ≤ 64 KB); the driver copies the buffer into the texture | vertex "pulling", per-instance tables (`PullSpriteBatch`) | medium |
+| **Indirect draw read on the CPU** (C-2) | Read the argument buffer on the CPU and issue a normal draw | `DrawIndirect` when the CPU wrote the buffer | low |
+| **Compute as a fragment pass** (C-4) | Rewrite a one-thread-per-pixel kernel as a full-screen fragment shader writing to render targets | simple kernels (`BasicCompute`, `ComputeUniforms`, `ComputeSampler`) | medium-high |
+| **Compute on the CPU** (C-5) | Convert SPIR-V to C at build time and run it on the three cores | any compute, slowly | medium |
+| **Read/write storage in graphics** (C-3) | Needs stream-out or raw GPU command emission; no general translation | – | high, doubtful |
+| **Native Latte compute** (C-6) | The GPU family has a compute stage but GX2 does not expose it; would need raw command buffers and hand-assembled ISA | – | research project, no guarantee |
+| **Fused uniform block** (P-2) | `wiiu-shaderc` merges vertex and fragment uniforms into one block | ~0.2 µs per draw | medium; only if a real game is CPU-bound |
+| **Reuse unchanged uniforms** (P-1) | Skip the copy when the data is the same as the last push | CPU time per draw | low |
+| **Check HLSL-made `.gsh` on screen** (S-1) | A console run comparing both conversion paths | confidence only | low (needs a console) |
+| **Better detection of unsupported shader features** (S-3) | Parse the SPIR-V instead of searching its text | clearer errors | low |
+
+The full reasoning for each is in `docs/notes-es/POST_MVP.md` (Spanish working notes).
+
+---
+
+## 6. Platform notes
+
+- **Memory.** SDL sees about 921 MiB. The console's 32 MiB of fast memory (MEM1) is used for render targets by the driver; the rest is
+  ordinary memory. In module mode, SDL's and the driver's allocations come from the **app's** heap, not from the small heap Aroma gives its
+  modules; the module itself uses about **1.8 MB** of the ~8.4 MB all modules share.
+- **CPU.** Three PowerPC cores at about 1.2 GHz, **big-endian**, and no JIT (Aroma cannot run code you generate at run time).
+- **The main thread runs on core 1.**
+- **Foreground.** When the user opens the HOME menu, the app loses the screen and the fast memory. SDL's Wii U driver releases and re-acquires them for you, and
+  pauses and resumes audio (implemented by the port; not specifically tested here). `SDL_EVENT_QUIT` arrives when the system wants the app to close.
+- **Module mode needs `sndcore2`.** The audio library of the console must be imported by the app. The import library does this
+  automatically; if you call the module by hand through `OSDynLoad` you must import it yourself, or opening an audio device hangs.
+- **Versions.** SDL is pinned to **3.4.19** (the `wut-port` branch, commit `3696e78`). The module has version 1.0.0 and **ABI version 1**.
+  Adding SDL functions does not change the ABI; removing or changing one does, and the app then refuses to start with a clear message.
+- **Cemu.** The static build runs in Cemu; the module does not. Cemu differs from the console: it needs
+  `SDL_GPU_GX2_UBO_INVALIDATE=perpush`, reading render targets back returns zeros, and cubemap faces can come out mixed. When the two
+  disagree, the console is right.
+- **Aroma.** Modules are loaded while Aroma starts: after installing or updating `sdl3.wms`, restart the console into Aroma.
+
+---
+
+## 7. Public SDL_gpu_examples on a real console
+
+The 35 examples of [SDL_gpu_examples](https://github.com/TheSpydog/SDL_gpu_examples) were run unmodified (except the file that picks the
+shader format and loads the converted shaders). Result: **24 run without any driver error, 9 run with the expected "not supported"
+warnings, 2 fail to start, none hang.** The 24 were judged correct by eye on the TV; this was a quick review, not a pixel comparison.
+
+| Example(s) | Result | Reason |
+|---|---|---|
+| ClearScreen, ClearScreenMultiWindow, BasicTriangle, BasicVertexBuffer, CullMode, BasicStencil, InstancedIndexed, TexturedQuad, TexturedAnimatedQuad, Clear3DSlice, CopyConsistency, Texture2DArray, Cubemap, WindowResize, Blit2DArray, BlitCube, BlitMirror, GenerateMipmaps, Latency, DepthSampler, DepthArray, Bloom, UploadStride, TriangleMSAA (runs at 1×) | ✔ | |
+| BasicCompute, ComputeUniforms, ToneMapping, ComputeSampler, ComputeSpriteBatch | ✘ warnings | compute, storage textures |
+| DrawIndirect | ✘ warning | indirect draw |
+| CopyAndReadback | ✘ warning | storage buffers |
+| PullSpriteBatch | ✘ warning | storage buffer in the vertex shader (shader does not convert) |
+| CompressedTextures | ◐ | BC1–BC5 correct; BC6H/BC7/ASTC do not exist on the GPU |
+| CustomSampling | ✘ fails to start | fragment shader uses storage textures |
+| TextureTypeTest | ✘ fails to start | needs a cubemap array |
+
+Points of the review worth a second look if something looks wrong: cube-face orientation in `Cubemap`, the outline thickness in
+`DepthSampler`, and MSAA in `TriangleMSAA`.
+
+---
+
+## 8. Not tested yet (summary)
+
+USB keyboard and mouse, networking, the system software keyboard, main-callbacks mode, controllers other than the GamePad, reading
+files bundled in the `.wuhb`, the `PKGBUILD` with `makepkg`, running the static build and the module on different Aroma versions, and **porting a
+real third-party game**. If you try one of these, a report (works / does not work) is a contribution: see [CONTRIBUTING.md](../CONTRIBUTING.md).

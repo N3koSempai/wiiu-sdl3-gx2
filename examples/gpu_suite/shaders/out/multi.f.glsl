@@ -1,0 +1,23 @@
+#version 330
+#ifdef GL_ARB_shading_language_420pack
+#extension GL_ARB_shading_language_420pack : require
+#endif
+
+layout(binding = 0, std140) uniform TintC
+{
+    vec4 tint;
+} _15;
+
+layout(binding = 1, std140) uniform OffD
+{
+    vec4 off;
+} _24;
+
+layout(location = 0) out vec4 outColor;
+in vec4 vColor;
+
+void main()
+{
+    outColor = (vColor * _15.tint) + _24.off;
+}
+

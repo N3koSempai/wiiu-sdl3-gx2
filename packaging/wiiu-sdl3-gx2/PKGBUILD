@@ -1,0 +1,34 @@
+# SDL 3.4.19 (dborth/SDL, branch wut-port) + SDL_gpu driver on top of GX2, as ONE static libSDL3.a for the Wii U.
+#
+# This recipe builds from the project tree it lives in (packaging/wiiu-sdl3-gx2/ -> ../..): there is no public source URL yet.
+# When there is one, replace the local build with a `source=()` entry and the same two steps (see tools/build-portlib.sh).
+#
+#   cd packaging/wiiu-sdl3-gx2 && makepkg -f          (needs the devkitPro toolchain environment)
+#
+# It replaces the stock wiiu-sdl3 library: same API and file names, with SDL_gpu available.
+
+pkgname=wiiu-sdl3-gx2
+pkgver=1.0.0          # this package's own version (not SDL's); it contains SDL 3.4.19
+pkgrel=1
+pkgdesc="SDL3 for Wii U with an SDL_gpu driver on top of GX2 (static library)"
+arch=('any')
+url="https://github.com/N3koSempai/wiiu-sdl3-gx2"
+license=('zlib')
+options=(!strip staticlibs)
+makedepends=('dkp-toolchain-vars' 'wut' 'wiiu-cmake')
+depends=('wut')
+provides=('wiiu-sdl3=3.4.19')
+conflicts=('wiiu-sdl3')
+groups=('wiiu-portlibs')
+
+_root="$startdir/../.."
+
+build() {
+  cd "$_root"
+  PKGVER=$pkgver PKGREL=$pkgrel tools/build-portlib.sh
+}
+
+package() {
+  mkdir -p "$pkgdir/opt/devkitpro/portlibs/wiiu"
+  cp -a "$_root/workspace/portlib/stage/opt/devkitpro/portlibs/wiiu/." "$pkgdir/opt/devkitpro/portlibs/wiiu/"
+}
