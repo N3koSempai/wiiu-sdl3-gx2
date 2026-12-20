@@ -39,6 +39,13 @@ See [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md#2-get-the-sdk). In short: 
 versions) and `tools/install-wums.sh` (module only), then `tools/build-sdl.sh`, then `tools/build-portlib.sh` (static) and/or
 `tools/isolate-sdl.sh` + `tools/wiiu-make.sh -C src/module` + `tools/gen-sdl3-import.sh` (module).
 
+## Continuous integration
+
+Every push and pull request is built by GitHub Actions in the official `devkitpro/devkitppc` image ([`.github/workflows/build.yml`](.github/workflows/build.yml)).
+The workflow only calls [`tools/ci-build.sh`](tools/ci-build.sh), which you can run yourself. It checks that everything compiles and links, that the exported-function
+list is up to date, that the module and the static package carry no diagnostic symbols or local paths, and that the shader tool tests pass.
+**It cannot run anything on a Wii U**, so a green build is never a substitute for the console tests below, and the build products it keeps are not releases.
+
 ## Testing on a console
 
 Copy the `.wuhb` of the app to `sd:/wiiu/apps/`; if the module changed, copy `sdl3.wms` to `sd:/wiiu/environments/aroma/modules/` and restart into Aroma.

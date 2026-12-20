@@ -1,5 +1,8 @@
 # SDL3 for the Wii U, on top of GX2
 
+[![build](https://github.com/N3koSempai/wiiu-sdl3-gx2/actions/workflows/build.yml/badge.svg)](https://github.com/N3koSempai/wiiu-sdl3-gx2/actions/workflows/build.yml)
+*The badge only says the code compiles and the static checks pass. It says nothing about the console: see [Status](#status).*
+
 > **How this project was made.** This project was made with **supervised AI and manual testing on a real Wii U**.
 > Approximate share of the work, as estimated by the maintainer:
 >

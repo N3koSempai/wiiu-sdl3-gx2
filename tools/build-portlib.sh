@@ -12,7 +12,7 @@ PKGNAME=wiiu-sdl3-gx2
 PKGVER=${PKGVER:-1.0.0}          # version of THIS package (the project's own); keep in sync with packaging/wiiu-sdl3-gx2/PKGBUILD
 PKGREL=${PKGREL:-1}
 [ -f workspace/sdl_build/libSDL3.a ] || tools/build-sdl.sh
-SDL_VERSION=$(sed -n 's/^Version: *//p' workspace/sdl_build/sdl3.pc | head -1)   # version of the SDL it contains
+SDL_VERSION=$(sed -n '/^Version:/{s/^Version: *//p;q}' workspace/sdl_build/sdl3.pc)   # version of the SDL it contains
 
 OUT=workspace/portlib
 STAGE=$OUT/stage
@@ -37,8 +37,9 @@ $AR rs "$PREFIX/lib/libSDL3.a" "$OUT/obj/gx2_driver.o" 2>/dev/null
 # Release hygiene: the debug info records the absolute paths of the machine that built the library (home folder, toolchain location).
 # A published package must not carry them, so strip the debug sections (symbols stay, so linking and backtraces still work).
 "$DEVKITPPC/bin/powerpc-eabi-strip" --strip-debug "$PREFIX/lib/libSDL3.a" "$PREFIX/lib/libSDL3_test.a" 2>/dev/null
-if strings -a "$PREFIX/lib/libSDL3.a" | grep -qE "$HOME|/home/[a-z]"; then
-  echo "WARNING: the package still contains a local path:"; strings -a "$PREFIX/lib/libSDL3.a" | grep -E "$HOME|/home/[a-z]" | sort -u | head -3
+# (count the matches instead of `grep -q`: an early exit would SIGPIPE `strings` and, under pipefail, hide the very leak being looked for)
+if [ "$(strings -a "$PREFIX/lib/libSDL3.a" | grep -cE "$HOME|/home/[a-z]" || true)" != 0 ]; then
+  echo "WARNING: the package still contains a local path:"; strings -a "$PREFIX/lib/libSDL3.a" | grep -E "$HOME|/home/[a-z]" | sort -u | head -3 || true
 fi
 
 # 3. Licenses and a note about what this package is

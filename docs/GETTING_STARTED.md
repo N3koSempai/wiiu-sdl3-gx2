@@ -49,6 +49,14 @@ does not understand `\x`, so modules would be built without any error and silent
 
 ### Build
 
+Everything below, plus the static checks, in one go (this is also what the continuous integration runs):
+
+```sh
+tools/ci-build.sh        # fetch, WUMS (only if missing), SDL, static package, module, import library, test apps, shader tests
+```
+
+Or step by step:
+
 ```sh
 tools/build-sdl.sh                  # SDL 3.4.19 for the Wii U (with the SDL_gpu hook on)  -> workspace/sdl_build/
 

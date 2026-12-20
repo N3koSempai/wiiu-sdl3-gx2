@@ -13,7 +13,7 @@ bad=0; n=0
 for sym in $(grep -o -- '--wrap=[A-Za-z0-9_]*' "$MK" | sed 's/--wrap=//' | sort -u); do
   n=$((n+1))
   # type of the real symbol; lower/upper case both count (t/T function, d/D/b/B/r/R/g/G/v/V data)
-  t=$($NM "$ELF" | awk -v s="$sym" '$3==s {print $2; exit}')
+  t=$($NM "$ELF" | awk -v s="$sym" '$3==s && !seen {print $2; seen=1}')   # no early exit: it would SIGPIPE nm under pipefail
   case "$t" in
     T|t|W|w|U|u|"") ;;                       # function (or an import stub / not linked in)
     *) echo "BAD: --wrap=$sym but '$sym' is DATA (nm type '$t') in $ELF"; bad=1 ;;
