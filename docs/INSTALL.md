@@ -19,7 +19,7 @@ Only if an app tells you so. Apps come in two kinds:
   `.wuhb` apps from the Aroma menu, you are ready.
 - An SD card (or USB drive) with the Aroma files on it, and a way to copy files to it from a computer.
 
-The module has been tested on **one console**, with one Aroma installation, and with the apps in this repository. It uses the
+The module has been tested on **one console** (a Wii U Retail, system version 5.5.6 USA), with **Aroma beta-26** and Environment Loader 0.3.2, and with the apps in this repository. It uses the
 standard Aroma module system, so it should work wherever modules work, but "should" is not "tested".
 
 ## Install

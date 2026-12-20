@@ -3,7 +3,8 @@
 > Built with supervised AI and manual testing on a real Wii U. See the [README](../README.md#sdl3-for-the-wii-u-on-top-of-gx2).
 
 What works, what does not, and why. Every ✔ below was **run on a physical Wii U** by a person unless the line says otherwise.
-Tested: one console, Aroma, SDL 3.4.19, module 1.0.0, the apps in `examples/`.
+Tested on **one console**: a Wii U Retail (WUP-001, 2 GiB of DDR3, system version 5.5.6 USA) running **Aroma beta-26** with Environment Loader 0.3.2, with SDL 3.4.19, module 1.0.0 and the apps in `examples/`.
+The Aroma version was identified from its files: all 13 official modules on the SD card were built on 19 April 2026, the date of the beta-26 release.
 
 | Mark | Meaning |
 |---|---|
