@@ -16,9 +16,35 @@
 > The AI wrote and debugged the code; every result that says "verified on hardware" was checked by a person on a physical console.
 > Anything not marked that way has **not** been run on a console. See [Status](#status) and [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
-SDL3 is the cross-platform multimedia library used by thousands of games and tools. This project makes it usable on the **Wii U**
-(homebrew, running under [Aroma](https://aroma.foryour.cafe/)) so that an existing SDL3 program can be ported without writing
-GX2 code, and so that new programs can use SDL's modern GPU API (`SDL_gpu`) on this console.
+## What is this for?
+
+**It lets you write modern, shader-based games and tools for the Wii U the way you write them for a PC: with SDL3, without learning GX2.**
+
+SDL3 is the library under a large part of today's indie games and cross-platform tools. The Wii U already had a port of it, but that port could only draw with SDL's
+simple 2D renderer. SDL's modern GPU API (`SDL_gpu`: shaders, 3D, depth buffers, render-to-texture, instancing) had **no backend** on the Wii U. So anything beyond 2D meant writing
+straight against **GX2**, the console's low-level graphics API, which only exists on the Wii U and shares nothing with the other platforms.
+
+This project fills that gap. It is **not a modified SDL**: SDL is the existing Wii U port, untouched. What it adds around it is what was missing:
+
+1. **A GPU backend** that translates SDL_gpu to GX2. It is separate code, linked from outside SDL.
+2. **A shader tool** that turns GLSL, HLSL or SPIR-V shaders into the binaries the Wii U GPU runs.
+3. **A way to ship it**: as an Aroma module, installed once on the SD card and shared by every app (so each app is about 60 KB), or as an ordinary static library.
+
+### What that makes possible
+
+- **Porting SDL3 games and tools to the Wii U while keeping their SDL code.** Windows, input, audio, files and rendering stay as they are; what you convert are the shaders (the tool does it)
+  and anything that needs features this GPU does not have (see below).
+- **New 3D homebrew from an ordinary SDL3 program:** textures, depth and stencil, instancing, render targets, mipmaps and blits, on the TV and on the GamePad.
+- **The whole console through one API:** GamePad buttons, sticks, touch screen and rumble, audio, the SD card and threads.
+- **A starting point for frameworks and engines that target SDL3.** None has been tried yet.
+
+It is not only a promise: 24 of the 35 public SDL_gpu examples run on a real Wii U without driver errors, and the only change to them is how they create the device and load their shaders.
+
+### What it does not do
+
+It is **not** an OpenGL, GLES or Vulkan layer, so software that needs one of those must be ported to SDL's own APIs first. The Wii U's GPU has no compute shaders, storage buffers or indirect draws, and
+MSAA is not implemented. **No real third-party game has been ported yet**; only test apps and the public examples have run. The honest, complete list is in [Status](#status) and
+[docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
 ## What is in the box
 
