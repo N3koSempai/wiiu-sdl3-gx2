@@ -6,7 +6,7 @@
 #   tools/build-portlib.sh          # builds SDL (tools/build-sdl.sh) if needed, then stages and packs
 set -euo pipefail
 cd "$(dirname "$0")/.."
-. "$HOME/devkitpro/wiiu-env.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/wiiu-env.sh"
 
 PKGNAME=wiiu-sdl3-gx2
 PKGVER=${PKGVER:-1.0.0}          # version of THIS package (the project's own); keep in sync with packaging/wiiu-sdl3-gx2/PKGBUILD

@@ -3,7 +3,7 @@
 # (un objeto por función, así el enlazador solo incluye las que la app usa). Lee src/module/exports_list.txt.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-. "$HOME/devkitpro/wiiu-env.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/wiiu-env.sh"
 OUT=workspace/sdl3_import; rm -rf "$OUT"; mkdir -p "$OUT/s" "$OUT/o"
 CC=$DEVKITPPC/bin/powerpc-eabi-gcc; AR=$DEVKITPPC/bin/powerpc-eabi-ar
 while read -r f; do

@@ -2,7 +2,7 @@
 # Toolchain verification for the Wii U home install. Run it and paste the output.
 #   tools/check-toolchain.sh
 set -u
-. "$HOME/devkitpro/wiiu-env.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/wiiu-env.sh"
 
 fail=0
 chk() { # chk "<label>" <command...>

@@ -4,7 +4,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 out="$here/../out"; mkdir -p "$out"
-. "$HOME/devkitpro/wiiu-cross-shell.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../../../tools/wiiu-env.sh" --full
 for n in ${@:-500 1500 3000 6000}; do
   d="$here/build_$n"; rm -rf "$d"; mkdir -p "$d/source"
   sed "s/@TARGET@/probe$n/" "$here/Makefile.tpl" > "$d/Makefile"

@@ -6,7 +6,7 @@
 #   tools/check-module-wraps.sh [src/module/sdl3.elf] [src/module/Makefile]
 set -euo pipefail
 cd "$(dirname "$0")/.."
-. "$HOME/devkitpro/wiiu-env.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/wiiu-env.sh"
 ELF=${1:-src/module/sdl3.elf}; MK=${2:-src/module/Makefile}
 NM="$DEVKITPPC/bin/powerpc-eabi-nm"
 bad=0; n=0

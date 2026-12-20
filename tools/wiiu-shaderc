@@ -19,7 +19,7 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 GLSLC="${GLSLCOMPILER:-$ROOT/external/cafeglsl-release/linux/cafeglsl-1.0.0-rc1-linux-x86_64/bin/glslcompiler}"
-SC="${SPIRVCROSS:-$HOME/.local/opt/spirv-cross/usr/bin/spirv-cross}"
+SC="${SPIRVCROSS:-$(command -v spirv-cross || echo "$HOME/.local/opt/spirv-cross/usr/bin/spirv-cross")}"   # env var, then PATH
 GLSLANG="${GLSLANG:-glslangValidator}"
 
 VS=""; FS=""; OUT=""; ENTRY="main"; KEEP=""; QUIET=0

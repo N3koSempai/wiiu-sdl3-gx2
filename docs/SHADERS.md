@@ -31,7 +31,7 @@ On the PC that builds your app:
 | Tool | Needed for |
 |---|---|
 | `glslangValidator`, `spirv-val`, `spirv-dis` on the `PATH` | GLSL/HLSL → SPIR-V, validation, feature check |
-| SPIRV-Cross (`~/.local/opt/spirv-cross/usr/bin/spirv-cross`, or set `SPIRVCROSS=`) | SPIR-V → GLSL 330 |
+| SPIRV-Cross (`spirv-cross` on the `PATH`, e.g. `apt install spirv-cross`, or set `SPIRVCROSS=`) | SPIR-V → GLSL 330 |
 | CafeGLSL, built (`external/cafeglsl-release`, or set `GLSLCOMPILER=`) | GLSL → `.gsh` |
 
 There is **no installer script yet** for these three (a task in [CONTRIBUTING.md](../CONTRIBUTING.md)). The SPIRV-Cross version used so far is

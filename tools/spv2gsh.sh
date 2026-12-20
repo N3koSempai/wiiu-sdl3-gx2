@@ -6,7 +6,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PAIRS="$1"; SPV="$2"; OUT="$3"; REP="$4"
 GLSLC="${GLSLCOMPILER:-$ROOT/external/cafeglsl-release/linux/cafeglsl-1.0.0-rc1-linux-x86_64/bin/glslcompiler}"
-SC="${SPIRVCROSS:-$HOME/.local/opt/spirv-cross/usr/bin/spirv-cross}"
+SC="${SPIRVCROSS:-$(command -v spirv-cross || echo "$HOME/.local/opt/spirv-cross/usr/bin/spirv-cross")}"   # env var, then PATH
 mkdir -p "$OUT"; TMP="$(mktemp -d)"; : > "$REP"
 declare -A seen
 while read -r ex vs fs; do

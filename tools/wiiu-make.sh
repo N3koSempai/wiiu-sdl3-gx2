@@ -3,5 +3,5 @@
 #   tools/wiiu-make.sh            # same as: . tools/wiiu-env.sh --full && make
 #   tools/wiiu-make.sh -C src/gpu
 set -euo pipefail
-. "$HOME/devkitpro/wiiu-cross-shell.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/wiiu-env.sh" --full
 exec make "$@"

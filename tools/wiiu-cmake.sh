@@ -12,7 +12,7 @@
 #     collide with the one WiiU.cmake adds and gcc aborts with
 #     "attempt to rename spec 'link' to already defined spec 'old_link'".
 set -euo pipefail
-. "$HOME/devkitpro/wiiu-env.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/wiiu-env.sh"
 if [ "${1:-}" = "--build" ]; then
   shift
   exec cmake --build "$@"

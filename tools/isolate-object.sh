@@ -6,7 +6,7 @@
 # la salida de las apps (docs/MODULE_INTERNALS.md, lesson 1). Y atexit a sdl3_app_atexit: lista propia que la app ejecuta al terminar.
 #   tools/isolate-object.sh <entrada.o> <salida.o>
 set -euo pipefail
-. "$HOME/devkitpro/wiiu-env.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/wiiu-env.sh"
 OBJCOPY="$DEVKITPPC/bin/powerpc-eabi-objcopy"; OBJDUMP="$DEVKITPPC/bin/powerpc-eabi-objdump"
 args=()
 while read -r sec; do

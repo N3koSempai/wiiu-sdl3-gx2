@@ -5,7 +5,7 @@
 #   src/module/exports_gen.c      (WUMS_EXPORT_FUNCTION por cada función; lo compila el módulo)
 set -euo pipefail
 cd "$(dirname "$0")/.."
-. "$HOME/devkitpro/wiiu-env.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/wiiu-env.sh"
 NM="$DEVKITPPC/bin/powerpc-eabi-nm"; LIB=workspace/sdl_build/libSDL3.a
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 # Declaradas: "SDLCALL SDL_Nombre(" en las cabeceras públicas (algunas declaraciones ocupan varias líneas).
