@@ -104,5 +104,4 @@ sed "s/{{WMS_SHA256}}/$WMS_SHA/g" "$NOTES" > "$OUTD/RELEASE_NOTES.md"   # the no
 ! grep -q "{{" "$OUTD/RELEASE_NOTES.md" || die "the release notes still have an unfilled {{placeholder}}"
 rm -rf "$S"
 ( cd "$OUTD" && sha256sum *.zip *.tar.gz RELEASE_NOTES.md > SHA256SUMS )
-echo "$WMS_SHA  wiiu/environments/aroma/modules/sdl3.wms  (inside sdl3-module-$VER.zip; the file that passed the console round)" >> "$OUTD/SHA256SUMS"
 echo; echo "release $VER ready in $OUTD:"; ls -la "$OUTD" | awk 'NR>1{print "  "$5"  "$9}'
