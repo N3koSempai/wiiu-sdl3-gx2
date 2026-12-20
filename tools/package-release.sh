@@ -42,9 +42,9 @@ if [ $TAGGED = 1 ]; then
 fi
 
 # --- checks on the module: decompress the sections of the .wms and look inside (the RPL keeps them zlib-compressed) ---
-python3 -I - "$ART/sdl3.wms" "$HOME" <<'PY' || die "the module failed its content checks (see above)"
+python3 -I - "$ART/sdl3.wms" "$HOME" "$PWD" <<'PY' || die "the module failed its content checks (see above)"
 import struct, sys, zlib
-path, home = sys.argv[1], sys.argv[2].encode()
+path, home, cwd = sys.argv[1], sys.argv[2].encode(), sys.argv[3].encode()
 d = open(path, 'rb').read()
 assert d[:4] == b'\x7fELF' and d[5] == 2, "not a big-endian ELF/RPL"
 assert d[9:11] == b'\xaf\xfe', "missing the WUMS signature (AF FE at offset 9): Aroma would ignore this module silently"
@@ -59,8 +59,9 @@ for i in range(shnum):
         try: raw = zlib.decompress(raw[4:])
         except Exception: pass
     blob += raw
-bad = [m for m in (home + b'/',) if len(m) > 1 and m in blob]
-assert not bad, "the module contains local paths: %r" % bad
+# Only THIS machine's paths: a generic "/home/" would also flag devkitPro's own newlib, whose assert strings carry the path of the machine that built it.
+bad = [m for m in (home + b'/', cwd) if len(m) > 1 and m in blob]
+assert not bad, "the module contains paths of the build machine: %r" % bad
 assert b'GPL-3.0-or-later' in blob, "the module's license metadata is not GPL-3.0-or-later"
 assert b'__wrap_' not in blob, "the module has diagnostic --wrap code (built with DIAG=1?)"
 print("module checks: signature ok, %d bytes of sections scanned, no local paths, license metadata ok, no diagnostic code" % len(blob))
