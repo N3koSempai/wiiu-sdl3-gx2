@@ -10,7 +10,7 @@
 #   WIIU_SDL3_GX2_REPO=file:///path/to/clone WIIU_SDL3_GX2_REF=commit=<sha> makepkg -f
 
 pkgname=wiiu-sdl3-gx2
-pkgver=1.0.0          # this package's own version (not SDL's); it contains SDL 3.4.19. Keep in sync with tools/build-portlib.sh
+pkgver=1.0.1          # this package's own version (not SDL's); it contains SDL 3.4.19. Keep in sync with tools/build-portlib.sh
 pkgrel=1
 pkgdesc="SDL3 for Wii U with an SDL_gpu driver on top of GX2 (static library)"
 arch=('any')

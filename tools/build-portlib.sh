@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 . "$(dirname "${BASH_SOURCE[0]}")/wiiu-env.sh"
 
 PKGNAME=wiiu-sdl3-gx2
-PKGVER=${PKGVER:-1.0.0}          # version of THIS package (the project's own); keep in sync with packaging/wiiu-sdl3-gx2/PKGBUILD
+PKGVER=${PKGVER:-1.0.1}          # version of THIS package (the project's own); keep in sync with packaging/wiiu-sdl3-gx2/PKGBUILD
 PKGREL=${PKGREL:-1}
 [ -f workspace/sdl_build/libSDL3.a ] || tools/build-sdl.sh
 SDL_VERSION=$(sed -n '/^Version:/{s/^Version: *//p;q}' workspace/sdl_build/sdl3.pc)   # version of the SDL it contains

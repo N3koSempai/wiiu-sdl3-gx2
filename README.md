@@ -8,7 +8,7 @@ The existing Wii U port of SDL3 only had the simple 2D renderer. This project ad
 render targets, instancing), a **shader converter**, and an **Aroma module** so every app shares one copy of SDL.
 SDL itself is **not modified**.
 
-> **Version 1.0.0** · tested on one real Wii U (Aroma beta-26) · no third-party game ported yet
+> **Version 1.0.1** · tested on one real Wii U (Aroma beta-26) · no third-party game ported yet
 >
 > Made with supervised AI; every ✅ below was checked by a person on a physical console. [How it was made ↓](#how-this-project-was-made)
 
@@ -124,7 +124,7 @@ Linux with devkitPro (devkitPPC, wut, WUMS). Details in [docs/GETTING_STARTED.md
 tools/fetch-externals.sh            # SDL, WUMS, CafeGLSL at the tested versions
 tools/install-wums.sh               # module only: build and install WUMS
 tools/build-sdl.sh                  # SDL 3.4.19          -> workspace/sdl_build/libSDL3.a
-tools/build-portlib.sh              # static package      -> workspace/portlib/wiiu-sdl3-gx2-1.0.0-1.tar.gz
+tools/build-portlib.sh              # static package      -> workspace/portlib/wiiu-sdl3-gx2-1.0.1-1.tar.gz
 tools/isolate-sdl.sh                # prepare SDL's global state for a module
 tools/wiiu-make.sh -C src/module    # Aroma module        -> src/module/sdl3.wms
 tools/gen-sdl3-import.sh            # import library      -> workspace/sdl3_import/libSDL3_module.a

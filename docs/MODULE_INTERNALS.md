@@ -113,7 +113,7 @@ Defences now in the repository: `tools/check-module-wraps.sh` fails a build that
 - SDL is pinned to **3.4.19** (`wut-port`, commit `3696e78`), unmodified.
 - `homebrew_sdl3_abi_version()` returns 1. It changes when a function is **removed or changed**; adding functions does not change it, and an older app keeps working.
   The import library and the module are published together.
-- The module's own version (1.0.0) is independent of SDL's.
+- The module's own version (1.0.1) is independent of SDL's.
 - Resources: the module takes about 1.8 MB of the roughly 8.4 MB WUMSLoader reserves for all modules together.
 - Not supported: loading the module in Cemu (it does not load Aroma modules).
 
@@ -122,3 +122,20 @@ Defences now in the repository: `tools/check-module-wraps.sh` fails a build that
 - Whether other system libraries could show the `sndcore2` problem in code paths not yet exercised (networking, for example).
 - How the module behaves next to many other large modules (the shared reservation is small).
 - Behaviour with Aroma versions other than the one used for testing.
+
+## 10. Lesson 4: the hang after HOME and close (fixed in 1.0.1)
+
+**Symptom.** An app that uses SDL_gpu stayed on the "loading the Wii U menu" screen when it was closed from the HOME menu (HOME, then close). It happened with the
+module and with the static package alike, and not with apps that only use the 2D renderer. Apps that ended on their own, without HOME, left fine, which is why the earlier
+exit tests did not see it.
+
+**How it was found.** A trace to the SD card before each step of the last frame (section 7): the last line was the one written after `SDL_EVENT_QUIT`, inside the app's
+final loop iteration. Making the app leave the loop at once did not help, because the next calls (`SDL_WaitForGPUIdle`, `SDL_DestroyGPUDevice`) hung too.
+
+**Cause.** When HOME is pressed SDL releases the foreground; when the menu then closes the app, SDL shuts ProcUI down and sends `SDL_EVENT_QUIT`. From that moment on the GX2
+calls that flush the command buffer, wait for the GPU or invalidate caches never return. The app still reaches the driver at that point (its last frame, and the cleanup).
+
+**Fix.** The driver wraps those four calls (`GX2D_DrawDone`, `GX2D_Flush`, `GX2D_WaitTimeStamp`, `GX2D_Invalidate`) and does nothing while the foreground is not held
+(`has_foreground` of the Wii U video backend is false). Checked on the console with an app that uses SDL_gpu, built both ways, closing with HOME.
+
+**Rule.** A test that only checks "the app leaves on its own" proves nothing about HOME. Test HOME and close for every app that uses the GPU.

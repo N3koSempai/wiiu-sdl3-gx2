@@ -61,7 +61,7 @@ Or step by step:
 tools/build-sdl.sh                  # SDL 3.4.19 for the Wii U (with the SDL_gpu hook on)  -> workspace/sdl_build/
 
 # Static library (portlib)
-tools/build-portlib.sh              # -> workspace/portlib/wiiu-sdl3-gx2-1.0.0-1.tar.gz  (and a ready-to-use staging directory)
+tools/build-portlib.sh              # -> workspace/portlib/wiiu-sdl3-gx2-1.0.1-1.tar.gz  (and a ready-to-use staging directory)
 
 # Module + import library
 tools/isolate-sdl.sh                # SDL's global state, kept apart so the module can reset it for every app

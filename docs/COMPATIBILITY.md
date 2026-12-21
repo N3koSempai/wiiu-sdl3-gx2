@@ -202,6 +202,8 @@ The full reasoning for each is in `docs/notes-es/POST_MVP.md` (Spanish working n
 - **The main thread runs on core 1.**
 - **Foreground.** When the user opens the HOME menu, the app loses the screen and the fast memory. SDL's Wii U driver releases and re-acquires them for you, and
   pauses and resumes audio (implemented by the port; not specifically tested here). `SDL_EVENT_QUIT` arrives when the system wants the app to close.
+  When the HOME menu closes the app, ProcUI is already shut down by the time the event arrives; the driver skips GX2 flush/wait/invalidate calls from then on,
+  so the last frame, `SDL_WaitForGPUIdle` and `SDL_DestroyGPUDevice` are safe to call (before 1.0.1 they hung the console).
 - **Module mode needs `sndcore2`.** The audio library of the console must be imported by the app. The import library does this
   automatically; if you call the module by hand through `OSDynLoad` you must import it yourself, or opening an audio device hangs.
 - **Versions.** SDL is pinned to **3.4.19** (the `wut-port` branch, commit `3696e78`). The module has version 1.0.0 and **ABI version 1**.
