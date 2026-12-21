@@ -45,6 +45,45 @@
         SDL_LogError(SDL_LOG_CATEGORY_GPU, "SDL_gpu/GX2: not supported: %s", what); \
     } while (0)
 
+/* Once the foreground is released (HOME menu) or ProcUI is shut down (the HOME menu is closing the app), the GPU is no longer ours:
+ * GX2 calls that flush, wait for the GPU or invalidate caches may never return, and the application would not be able to leave.
+ * The app can still reach the driver at that point (the last frame after SDL_EVENT_QUIT, SDL_WaitForGPUIdle, SDL_DestroyGPUDevice),
+ * so the driver turns these calls into no-ops while the foreground is not held. */
+static SDL_VideoData *g_gx2d_vdata;
+
+static SDL_INLINE bool GX2D_GpuUsable(void)
+{
+    return g_gx2d_vdata && g_gx2d_vdata->has_foreground;
+}
+
+static SDL_INLINE void GX2D_DrawDone(void)
+{
+    if (GX2D_GpuUsable()) {
+        GX2DrawDone();
+    }
+}
+
+static SDL_INLINE void GX2D_Flush(void)
+{
+    if (GX2D_GpuUsable()) {
+        GX2Flush();
+    }
+}
+
+static SDL_INLINE void GX2D_WaitTimeStamp(OSTime ts)
+{
+    if (GX2D_GpuUsable()) {
+        GX2WaitTimeStamp(ts);
+    }
+}
+
+static SDL_INLINE void GX2D_Invalidate(GX2InvalidateMode mode, void *ptr, uint32_t size)
+{
+    if (GX2D_GpuUsable()) {
+        GX2Invalidate(mode, ptr, size);
+    }
+}
+
 typedef struct GX2DRenderer GX2DRenderer;
 typedef struct GX2DCommandBuffer GX2DCommandBuffer;
 

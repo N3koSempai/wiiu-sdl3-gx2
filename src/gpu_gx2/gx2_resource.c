@@ -338,8 +338,8 @@ static SDL_GPUTexture *GX2D_CreateTexture(SDL_GPURenderer *driverData, const SDL
                     (unsigned)s->width, (unsigned)s->height, (unsigned)s->format, s->image, (unsigned)s->imageSize, (unsigned)s->alignment, t->in_mem1 ? "MEM1" : "MEM2");
         /* memoria reutilizada: que GX2 (y Cemu) olviden vistas antiguas de esa dirección */
         DCFlushRange(s->image, s->imageSize);
-        GX2Invalidate(t->is_depth_rt ? GX2_INVALIDATE_MODE_DEPTH_BUFFER : GX2_INVALIDATE_MODE_COLOR_BUFFER, s->image, s->imageSize);
-        GX2Invalidate(GX2_INVALIDATE_MODE_TEXTURE, s->image, s->imageSize);
+        GX2D_Invalidate(t->is_depth_rt ? GX2_INVALIDATE_MODE_DEPTH_BUFFER : GX2_INVALIDATE_MODE_COLOR_BUFFER, s->image, s->imageSize);
+        GX2D_Invalidate(GX2_INVALIDATE_MODE_TEXTURE, s->image, s->imageSize);
     }
     InitViews(t, cm);
     if (t->in_mem1) {
@@ -361,9 +361,9 @@ static void FreeTex(GX2DRenderer *r, void *p)
     (void)r;
     if (a->size) {
         /* que GX2 olvide las vistas de esa memoria antes de reutilizarla (Cemu las cachea por dirección) */
-        GX2Invalidate(GX2_INVALIDATE_MODE_COLOR_BUFFER, a->image, a->size);
-        GX2Invalidate(GX2_INVALIDATE_MODE_DEPTH_BUFFER, a->image, a->size);
-        GX2Invalidate(GX2_INVALIDATE_MODE_TEXTURE, a->image, a->size);
+        GX2D_Invalidate(GX2_INVALIDATE_MODE_COLOR_BUFFER, a->image, a->size);
+        GX2D_Invalidate(GX2_INVALIDATE_MODE_DEPTH_BUFFER, a->image, a->size);
+        GX2D_Invalidate(GX2_INVALIDATE_MODE_TEXTURE, a->image, a->size);
     }
     if (a->mem1) {
         WIIU_GfxHeap_MEM1Free(a->image);
@@ -422,7 +422,7 @@ GX2DTexture *GX2D_WrapSwapchain(GX2DRenderer *r, WIIU_Output *out)
 void GX2D_Mem1Lost(GX2DRenderer *r, bool acquired)
 {
     if (!acquired) {
-        GX2DrawDone();
+        GX2D_DrawDone();
         for (GX2DTexture *t = r->mem1_list; t; t = t->next_rt) {
             t->lost = true;
             t->surface.image = NULL;
@@ -543,7 +543,7 @@ static SDL_GPUShader *GX2D_CreateShader(SDL_GPURenderer *driverData, const SDL_G
             SDL_free(sh);
             return NULL;
         }
-        GX2Invalidate(GX2_INVALIDATE_MODE_CPU_SHADER, sh->program, ps);
+        GX2D_Invalidate(GX2_INVALIDATE_MODE_CPU_SHADER, sh->program, ps);
         for (uint32_t i = 0; i < sh->vs->uniformBlockCount; i++) {
             SDL_LogInfo(SDL_LOG_CATEGORY_GPU, "GX2 VS ubo[%u] '%s' offset=%u size=%u", (unsigned)i, sh->vs->uniformBlocks[i].name,
                         (unsigned)sh->vs->uniformBlocks[i].offset, (unsigned)sh->vs->uniformBlocks[i].size);
@@ -574,7 +574,7 @@ static SDL_GPUShader *GX2D_CreateShader(SDL_GPURenderer *driverData, const SDL_G
             SDL_free(sh);
             return NULL;
         }
-        GX2Invalidate(GX2_INVALIDATE_MODE_CPU_SHADER, sh->program, ps);
+        GX2D_Invalidate(GX2_INVALIDATE_MODE_CPU_SHADER, sh->program, ps);
         for (uint32_t i = 0; i < sh->ps->uniformBlockCount; i++) {
             SDL_LogInfo(SDL_LOG_CATEGORY_GPU, "GX2 PS ubo[%u] '%s' offset=%u size=%u", (unsigned)i, sh->ps->uniformBlocks[i].name,
                         (unsigned)sh->ps->uniformBlocks[i].offset, (unsigned)sh->ps->uniformBlocks[i].size);
@@ -644,8 +644,8 @@ static void FreeStagingFn(GX2DRenderer *r, void *p)
 {
     FreeStaging *f = (FreeStaging *)p;
     /* que GX2 (y Cemu) olviden las vistas de esa memoria antes de reutilizarla para otra textura */
-    GX2Invalidate(GX2_INVALIDATE_MODE_TEXTURE, f->s->image, f->s->imageSize);
-    GX2Invalidate(GX2_INVALIDATE_MODE_COLOR_BUFFER, f->s->image, f->s->imageSize);
+    GX2D_Invalidate(GX2_INVALIDATE_MODE_TEXTURE, f->s->image, f->s->imageSize);
+    GX2D_Invalidate(GX2_INVALIDATE_MODE_COLOR_BUFFER, f->s->image, f->s->imageSize);
     if (r && r->ubo_mode == 0) {
         /* Modo Cemu (hint perpush): Cemu se cae (assert en LatteTexture_CreateMapping) si una textura nueva reutiliza la memoria
            de una superficie lineal ya vista; en ese modo las superficies temporales no se devuelven (solo para pruebas cortas). */
@@ -709,9 +709,9 @@ static void MarkTexDirty(GX2DCommandBuffer *cb, GX2DTexture *t)
     if (cb->num_used_tex < SDL_arraysize(cb->used_tex)) {
         cb->used_tex[cb->num_used_tex++] = t;
     }
-    GX2Invalidate(GX2_INVALIDATE_MODE_TEXTURE, t->surface.image, t->surface.imageSize);
+    GX2D_Invalidate(GX2_INVALIDATE_MODE_TEXTURE, t->surface.image, t->surface.imageSize);
     if (t->surface.mipmaps) {
-        GX2Invalidate(GX2_INVALIDATE_MODE_TEXTURE, t->surface.mipmaps, t->surface.mipmapSize);
+        GX2D_Invalidate(GX2_INVALIDATE_MODE_TEXTURE, t->surface.mipmaps, t->surface.mipmapSize);
     }
 }
 
@@ -758,14 +758,14 @@ static void PartialUpload(GX2DCommandBuffer *cb, GX2DTexture *t, const SDL_GPUTe
         if (!st) {
             return;
         }
-        GX2DrawDone();
+        GX2D_DrawDone();
         DCInvalidateRange(st->image, st->imageSize);
         const Uint8 *sp = (const Uint8 *)tb->data + src->offset + (size_t)z * srows * srow;
         /* el origen (transfer buffer) ya está en bytes de SDL: se aplica el intercambio de bytes al escribir */
         CopyRegionRows((Uint8 *)st->image, st->pitch * bpp, comp ? dst->x / 4 : dst->x, comp ? dst->y / 4 : dst->y, sp, srow, 0, 0, bw,
                        bh, bpp, sw);
         DCFlushRange(st->image, st->imageSize);
-        GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, st->image, st->imageSize);
+        GX2D_Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, st->image, st->imageSize);
         GX2CopySurface(st, 0, 0, &t->surface, dst->mip_level, slice);
         FreeStaging *f = (FreeStaging *)SDL_calloc(1, sizeof(*f));
         if (f) {
@@ -835,7 +835,7 @@ static void GX2D_UploadToTexture(SDL_GPUCommandBuffer *commandBuffer, const SDL_
             }
         }
         DCFlushRange(st->image, st->imageSize);
-        GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, st->image, st->imageSize);
+        GX2D_Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, st->image, st->imageSize);
         Uint32 slice = dst->layer + dst->z + z;
         GX2CopySurface(st, 0, 0, &t->surface, dst->mip_level, slice);
         FreeStaging *f = (FreeStaging *)SDL_calloc(1, sizeof(*f));
@@ -876,7 +876,7 @@ static void GX2D_UploadToBuffer(SDL_GPUCommandBuffer *commandBuffer, const SDL_G
     }
     SDL_memcpy((Uint8 *)b->data + dst->offset, (const Uint8 *)tb->data + src->offset, dst->size);
     DCFlushRange((Uint8 *)b->data + dst->offset, dst->size);
-    GX2Invalidate(GX2_INVALIDATE_MODE_CPU_ATTRIBUTE_BUFFER, (Uint8 *)b->data + dst->offset, dst->size);
+    GX2D_Invalidate(GX2_INVALIDATE_MODE_CPU_ATTRIBUTE_BUFFER, (Uint8 *)b->data + dst->offset, dst->size);
 }
 
 static void GX2D_CopyTextureToTexture(SDL_GPUCommandBuffer *commandBuffer, const SDL_GPUTextureLocation *src,
@@ -914,13 +914,13 @@ static void GX2D_CopyTextureToTexture(SDL_GPUCommandBuffer *commandBuffer, const
             if (!a || !b) {
                 return;
             }
-            GX2DrawDone();
+            GX2D_DrawDone();
             DCInvalidateRange(a->image, a->imageSize);
             DCInvalidateRange(b->image, b->imageSize);
             CopyRegionRows((Uint8 *)b->image, b->pitch * bpp, comp ? dst->x / 4 : dst->x, comp ? dst->y / 4 : dst->y,
                            (const Uint8 *)a->image, a->pitch * bpp, comp ? src->x / 4 : src->x, comp ? src->y / 4 : src->y, bw, bh, bpp, 0);
             DCFlushRange(b->image, b->imageSize);
-            GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, b->image, b->imageSize);
+            GX2D_Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, b->image, b->imageSize);
             GX2CopySurface(b, 0, 0, &t->surface, dst->mip_level, ds);
             FreeStaging *f1 = (FreeStaging *)SDL_calloc(1, sizeof(*f1)), *f2 = (FreeStaging *)SDL_calloc(1, sizeof(*f2));
             if (f1) {
@@ -955,7 +955,7 @@ static void GX2D_CopyBufferToBuffer(SDL_GPUCommandBuffer *commandBuffer, const S
     GX2D_WaitEpoch(cb->r, t->bound_epoch);
     SDL_memmove((Uint8 *)t->data + dst->offset, (Uint8 *)s->data + src->offset, size);
     DCFlushRange((Uint8 *)t->data + dst->offset, size);
-    GX2Invalidate(GX2_INVALIDATE_MODE_CPU_ATTRIBUTE_BUFFER, (Uint8 *)t->data + dst->offset, size);
+    GX2D_Invalidate(GX2_INVALIDATE_MODE_CPU_ATTRIBUTE_BUFFER, (Uint8 *)t->data + dst->offset, size);
 }
 
 /* Copia (en el stream de GX2) un nivel completo de `t` a una superficie lineal nueva del tamaño del nivel.

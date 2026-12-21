@@ -508,6 +508,9 @@ int main(int argc, char **argv)
                 last_flip = SDL_GetTicks();
             }
         }
+        if (!run) {
+            break;   /* QUIT (HOME menu closing the app): do not draw another frame, ProcUI is already shut down */
+        }
         if (!manual && SDL_GetTicks() - last_flip > 7000) {
             page = (page + 1) % NPAGES;
             last_flip = SDL_GetTicks();
@@ -539,7 +542,16 @@ int main(int argc, char **argv)
         frame++;
     }
     SDL_WaitForGPUIdle(S.dev);
+    /* Teardown order that lets the app leave: release the windows from the device, destroy the device, then the windows. */
+    if (has_drc) {
+        SDL_ReleaseWindowFromGPUDevice(S.dev, drc);
+    }
+    SDL_ReleaseWindowFromGPUDevice(S.dev, tv);
     SDL_DestroyGPUDevice(S.dev);
+    if (drc) {
+        SDL_DestroyWindow(drc);
+    }
+    SDL_DestroyWindow(tv);
     SDL_Quit();
     return 0;
 }

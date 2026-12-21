@@ -112,9 +112,9 @@ static bool BlitPass(GX2DCommandBuffer *cb, GX2DTexture *src, Uint32 src_mip, fl
     GX2InitSamplerLOD(&smp.s, 0.0f, 0.0f, 0.0f);
 
     /* lo que se muestrea no debe estar en las cachés de textura de la GPU con contenido anterior */
-    GX2Invalidate(GX2_INVALIDATE_MODE_TEXTURE, src->surface.image, src->surface.imageSize);
+    GX2D_Invalidate(GX2_INVALIDATE_MODE_TEXTURE, src->surface.image, src->surface.imageSize);
     if (src->surface.mipmaps) {
-        GX2Invalidate(GX2_INVALIDATE_MODE_TEXTURE, src->surface.mipmaps, src->surface.mipmapSize);
+        GX2D_Invalidate(GX2_INVALIDATE_MODE_TEXTURE, src->surface.mipmaps, src->surface.mipmapSize);
     }
 
     SDL_GPUCommandBuffer *c = (SDL_GPUCommandBuffer *)cb;
@@ -142,7 +142,7 @@ static bool BlitPass(GX2DCommandBuffer *cb, GX2DTexture *src, Uint32 src_mip, fl
         {-1, -1, 0.5f, u0, v0}, {1, 1, 0.5f, u1, v1}, {-1, 1, 0.5f, u0, v1},
     };
     SDL_memcpy(q, vtx, sizeof(vtx));
-    GX2Invalidate(GX2_INVALIDATE_MODE_CPU_ATTRIBUTE_BUFFER, q, sizeof(vtx));
+    GX2D_Invalidate(GX2_INVALIDATE_MODE_CPU_ATTRIBUTE_BUFFER, q, sizeof(vtx));
     GX2DBuffer vb;
     SDL_zero(vb);
     vb.data = q;

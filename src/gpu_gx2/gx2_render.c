@@ -238,7 +238,7 @@ static SDL_GPUGraphicsPipeline *GX2D_CreateGraphicsPipeline(SDL_GPURenderer *dri
     }
     GX2InitFetchShaderEx(&p->fetch, p->fetch_mem, nshader, attrs, GX2_FETCH_SHADER_TESSELLATION_NONE,
                          GX2_TESSELLATION_MODE_DISCRETE);
-    GX2Invalidate(GX2_INVALIDATE_MODE_CPU_SHADER, p->fetch_mem, fsz);
+    GX2D_Invalidate(GX2_INVALIDATE_MODE_CPU_SHADER, p->fetch_mem, fsz);
     vs->refs++;
     fs->refs++;
     return (SDL_GPUGraphicsPipeline *)p;
@@ -579,7 +579,7 @@ static void PushUniform(GX2DCommandBuffer *cb, GX2DUniformSlot *slots, bool vert
         dst[i] = 0;
     }
     if (cb->r->ubo_perpush_inval) {
-        GX2Invalidate((GX2InvalidateMode)(GX2_INVALIDATE_MODE_CPU | GX2_INVALIDATE_MODE_UNIFORM_BLOCK), dst, total);
+        GX2D_Invalidate((GX2InvalidateMode)(GX2_INVALIDATE_MODE_CPU | GX2_INVALIDATE_MODE_UNIFORM_BLOCK), dst, total);
     } else {
         DCFlushRange(dst, total);   /* CPU -> memoria; la caché de la GPU ya se invalidó al empezar la región */
     }

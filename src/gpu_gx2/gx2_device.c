@@ -36,14 +36,14 @@ void GX2D_Defer(GX2DRenderer *r, void (*fn)(GX2DRenderer *, void *), void *arg)
         GX2DDeferred *n = (GX2DDeferred *)SDL_realloc(r->deferred, cap * sizeof(*n));
         if (!n) {
             /* sin memoria para la lista: se libera ya, esperando a la GPU */
-            GX2DrawDone();
+            GX2D_DrawDone();
             fn(r, arg);
             return;
         }
         r->deferred = n;
         r->deferred_cap = cap;
     }
-    GX2Flush();
+    GX2D_Flush();
     r->deferred[r->num_deferred].fn = fn;
     r->deferred[r->num_deferred].arg = arg;
     r->deferred[r->num_deferred].ts = GX2GetLastSubmittedTimeStamp();
@@ -69,7 +69,7 @@ void GX2D_WaitEpoch(GX2DRenderer *r, Uint32 epoch)
     if (epoch && epoch <= r->submit_epoch && r->submit_epoch - epoch < 256) {
         OSTime ts = r->epoch_ts[epoch & 255];
         if (ts > GX2GetRetiredTimeStamp()) {
-            GX2WaitTimeStamp(ts);
+            GX2D_WaitTimeStamp(ts);
         }
     }
 }
@@ -83,7 +83,7 @@ void GX2D_RingInvalidateRegion(GX2DRenderer *r)
     if (r->ubo_perpush_inval) {
         return;   /* modo por push: cada push ya invalida su rango */
     }
-    GX2Invalidate(GX2_INVALIDATE_MODE_UNIFORM_BLOCK, (Uint8 *)r->ubo_ring + (size_t)r->ubo_region * GX2D_UBO_REGION_SIZE,
+    GX2D_Invalidate(GX2_INVALIDATE_MODE_UNIFORM_BLOCK, (Uint8 *)r->ubo_ring + (size_t)r->ubo_region * GX2D_UBO_REGION_SIZE,
                   GX2D_UBO_REGION_SIZE);
 }
 
@@ -96,7 +96,7 @@ void *GX2D_RingAlloc(GX2DRenderer *r, Uint32 size)
     }
     if (r->ubo_off + size > GX2D_UBO_REGION_SIZE) {
         /* región agotada dentro de un frame: se espera a la GPU y se reutiliza (correcto, aunque con parada) */
-        GX2DrawDone();
+        GX2D_DrawDone();
         r->ubo_off = 0;
         GX2D_RingInvalidateRegion(r);
     }
@@ -108,12 +108,12 @@ void *GX2D_RingAlloc(GX2DRenderer *r, Uint32 size)
 void GX2D_RingReset(GX2DRenderer *r)
 {
     /* fin de frame: la región queda asociada al último submit y se pasa a la siguiente */
-    GX2Flush();
+    GX2D_Flush();
     r->ubo_ts[r->ubo_region] = GX2GetLastSubmittedTimeStamp();
     r->ubo_region = (r->ubo_region + 1) % GX2D_UBO_REGIONS;
     r->ubo_off = 0;
     if (r->ubo_ts[r->ubo_region] > GX2GetRetiredTimeStamp()) {
-        GX2WaitTimeStamp(r->ubo_ts[r->ubo_region]);
+        GX2D_WaitTimeStamp(r->ubo_ts[r->ubo_region]);
     }
     GX2D_RingInvalidateRegion(r);
 }
@@ -134,7 +134,7 @@ static bool GX2D_PrepareDriver(SDL_VideoDevice *_this, SDL_PropertiesID props)
 static void GX2D_DestroyDevice(SDL_GPUDevice *device)
 {
     GX2DRenderer *r = (GX2DRenderer *)device->driverData;
-    GX2DrawDone();
+    GX2D_DrawDone();
     BlitShutdown(r);
     GX2D_CollectDeferred(r);
     for (Uint32 i = 0; i < r->num_deferred; i++) {
@@ -153,6 +153,7 @@ static void GX2D_DestroyDevice(SDL_GPUDevice *device)
         SDL_free(r->cmdbufs[i].downloads);
     }
     SDL_DestroyProperties(r->props);
+    g_gx2d_vdata = NULL;
     SDL_free(r);
     SDL_free(device);
 }
@@ -249,7 +250,7 @@ static void GX2D_ReleaseWindow(SDL_GPURenderer *driverData, SDL_Window *window)
     if (!GX2D_FindWindow(r, window, &i)) {
         return;
     }
-    GX2DrawDone();
+    GX2D_DrawDone();
     SDL_free(r->windows[i].swap);
     for (Uint32 k = i; k + 1 < r->num_windows; k++) {
         r->windows[k] = r->windows[k + 1];
@@ -415,14 +416,14 @@ static void GX2D_PresentIfReady(GX2DCommandBuffer *cb)
 static bool GX2D_SubmitInternal(GX2DCommandBuffer *cb, OSTime *out_ts)
 {
     GX2DRenderer *r = cb->r;
-    GX2Flush();
+    GX2D_Flush();
     if (cb->num_downloads) {
         GX2D_FlushDownloads(cb);
     }
     if (cb->present_mask) {
         GX2D_PresentIfReady(cb);
     }
-    GX2Flush();
+    GX2D_Flush();
     r->submit_epoch++;
     r->epoch_ts[r->submit_epoch & 255] = GX2GetLastSubmittedTimeStamp();
     if (out_ts) {
@@ -459,7 +460,7 @@ static bool GX2D_Cancel(SDL_GPUCommandBuffer *commandBuffer)
 
 static bool GX2D_Wait(SDL_GPURenderer *driverData)
 {
-    GX2DrawDone();
+    GX2D_DrawDone();
     GX2D_CollectDeferred((GX2DRenderer *)driverData);
     return true;
 }
@@ -484,7 +485,7 @@ static bool GX2D_WaitForFences(SDL_GPURenderer *driverData, bool waitAll, SDL_GP
         }
     }
     if (!any_done && best) {
-        GX2WaitTimeStamp(best);
+        GX2D_WaitTimeStamp(best);
     }
     return true;
 }
@@ -519,7 +520,7 @@ void GX2D_QueueDownload(GX2DCommandBuffer *cb, const GX2DDownload *d)
 
 static void GX2D_FlushDownloads(GX2DCommandBuffer *cb)
 {
-    GX2DrawDone();   /* la GPU termina las copias a las superficies lineales */
+    GX2D_DrawDone();   /* la GPU termina las copias a las superficies lineales */
     for (Uint32 i = 0; i < cb->num_downloads; i++) {
         GX2DDownload *d = &cb->downloads[i];
         Uint8 *dst = (Uint8 *)d->tb->data + d->tb_offset;
@@ -743,6 +744,7 @@ static SDL_GPUDevice *GX2D_CreateDevice(bool debug_mode, bool prefer_low_power, 
     }
     r->vdev = vdev;
     r->vdata = (SDL_VideoData *)vdev->internal;
+    g_gx2d_vdata = r->vdata;
     r->frames_in_flight = 2;
     r->point_size = 1.0f;
     r->ubo_ring = GX2D_Alloc(GX2D_UBO_REGIONS * GX2D_UBO_REGION_SIZE, GX2_UNIFORM_BLOCK_ALIGNMENT);
