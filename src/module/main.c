@@ -9,7 +9,7 @@
 
 WUMS_MODULE_EXPORT_NAME("homebrew_sdl3");
 WUMS_MODULE_AUTHOR("N3koSempai");
-WUMS_MODULE_VERSION("1.0.1");
+WUMS_MODULE_VERSION("1.0.2");
 WUMS_MODULE_LICENSE("GPL-3.0-or-later (SDL and the driver: zlib)");
 WUMS_MODULE_DESCRIPTION("SDL3 3.4.19 with an SDL_gpu driver on top of GX2");
 

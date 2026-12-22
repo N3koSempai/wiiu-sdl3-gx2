@@ -114,7 +114,7 @@ were wrong expectations in the tests and a few driver details, fixed, and the re
 | Swapchain composition | SDR only (no HDR) |
 | Command buffers recording at once | 8. GX2 records in order, so use few |
 | Maximum single uniform push | 8 MiB (the ring is 3 regions of 8 MiB) |
-| Memory the driver keeps | a uniform ring of **24 MiB** in the application heap, per device |
+| Memory the driver keeps | a uniform ring of **24 MiB** in the application heap (adjustable, see the hints below). Only one GPU device can exist at a time: creating a second one fails with an error |
 | Maximum viewport | 8192 × 8192 |
 | Render targets | colour and depth targets go to the console's 32 MiB fast memory (MEM1) when they fit, and to main memory otherwise |
 
@@ -128,6 +128,7 @@ Set with `SDL_SetHint` before you use the feature. `SDL_GPU_GX2_RT_MEMORY` is re
 | `SDL_GPU_GX2_RT_MEMORY` | `mem1`, `mem2`, unset = automatic | Where render targets are placed. `mem1` fails if it does not fit. |
 | `SDL_GPU_GX2_FLIP_WINDING` | `0` / `1` | Flips triangle winding if your content appears culled the wrong way. |
 | `SDL_GPU_GX2_POINT_SIZE` | a number | Point size for point lists (the hardware has no per-vertex size here). |
+| `SDL_GPU_GX2_UBO_RING_KB` | `64` to `32768` (KiB), unset = `8192` | Size of each of the 3 regions of the uniform ring (default 3 × 8 MiB = 24 MiB). Read when the device is created. Lower it if "Out of memory" appears; a push larger than one region fails. |
 | `SDL_GPU_GX2_UBO_INVALIDATE` | `perpush`, `region`, unset | How the uniform cache is invalidated. The default is fastest and validated on the console; **`perpush` is required in Cemu**. |
 
 ### Performance (the project's benchmark, on the console)
