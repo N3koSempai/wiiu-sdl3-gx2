@@ -8,7 +8,8 @@
  *   - forces SDL's "gpu" render driver, so every SDL_Renderer call goes through SDL_gpu and OUR GX2 backend (needs the SDL
  *     built by tools/enable-render-gpu.sh), and checks that is what was really selected;
  *   - GamePad: the A button restarts and the HOME menu quits (the original used keys); logs go over UDP (port 4405);
- *   - the window is shown on the TV and on the GamePad.
+ *   - the window is shown on the TV and on the GamePad;
+ *   - the packed cell matrix is read as little-endian (the original broke on the big-endian Wii U CPU).
  */
 
 #define SDL_MAIN_USE_CALLBACKS 1 /* use the callbacks instead of main() */
@@ -82,6 +83,7 @@ SnakeCell snake_cell_at(const SnakeContext *ctx, char x, char y)
     const int shift = SHIFT(x, y);
     unsigned short range;
     SDL_memcpy(&range, ctx->cells + (shift / 8), sizeof(range));
+    range = SDL_Swap16LE(range);   /* Wii U: the original read the bytes in host order and broke on big-endian CPUs */
     return (SnakeCell)((range >> (shift % 8)) & SNAKE_CELL_SET_BITS);
 }
 
@@ -98,8 +100,10 @@ static void put_cell_at_(SnakeContext *ctx, char x, char y, SnakeCell ct)
     unsigned char *const pos = ctx->cells + (shift / 8);
     unsigned short range;
     SDL_memcpy(&range, pos, sizeof(range));
+    range = SDL_Swap16LE(range);
     range &= ~(SNAKE_CELL_SET_BITS << adjust); /* clear bits */
     range |= (ct & SNAKE_CELL_SET_BITS) << adjust;
+    range = SDL_Swap16LE(range);
     SDL_memcpy(pos, &range, sizeof(range));
 }
 
@@ -364,6 +368,9 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[])
 
     /* The point of this build: draw through SDL_gpu / our GX2 backend instead of SDL's own Wii U 2D renderer. */
     SDL_SetHint(SDL_HINT_RENDER_DRIVER, "gpu");
+#ifdef SNAKE_CEMU
+    SDL_SetHint("SDL_GPU_GX2_UBO_INVALIDATE", "perpush");   /* Cemu needs this; the console does not */
+#endif
     SDL_SetHint("SDL_WIIU_WINDOW_TARGET", "both");
     if (!SDL_CreateWindowAndRenderer("snake (SDL_gpu on GX2)", SDL_WINDOW_WIDTH, SDL_WINDOW_HEIGHT, SDL_WINDOW_RESIZABLE, &as->window, &as->renderer)) {
         SDL_Log("snake: could not create the window/renderer: %s", SDL_GetError());
