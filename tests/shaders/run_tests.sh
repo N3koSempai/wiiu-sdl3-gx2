@@ -14,10 +14,13 @@ fail_case() { # name vs fs codigo_esperado texto_esperado
 }
 ok_case glsl_basico   ok/basic.vert ok/basic.frag
 ok_case glsl_textura  ok/tex.vert   ok/tex.frag
+ok_case gl330         ok/gl330.vert ok/gl330.frag
+ok_case gles100       ok/gles100.vert ok/gles100.frag
 ok_case hlsl_quad     ok/texquad.vert.hlsl ok/texquad.frag.hlsl
 fail_case ssbo     fail/v_ok.vert fail/ssbo.frag    2 "storage buffers"
 fail_case storimg  fail/v_ok.vert fail/storimg.frag 2 "storage images"
 fail_case f64      fail/v_ok.vert fail/f64.frag     2 "64-bit"
+fail_case gl_layout fail/gl330_vert.vert fail/gl_layout.frag 3 "layout"
 fail_case compute  fail/v_ok.vert fail/comp.comp    2 "compute"
 fail_case geometry fail/geo.geom   ok/basic.frag    2 "geometry"
 fail_case sintaxis fail/v_ok.vert fail/syntax.frag  3 "glslang could not compile"

@@ -24,6 +24,35 @@ with `--flip-vert-y --fixup-clipspace`) → CafeGLSL (`glslcompiler --uniform-mo
 
 If your shaders already exist as SPIR-V (for example from a build that targets Vulkan), pass the `.spv` files and the first stage is skipped.
 
+## Shaders written for OpenGL / OpenGL ES
+
+Shaders from an OpenGL program (`#version 100` to `330`, loose `uniform`s, `attribute`/`varying` or `in`/`out` without `layout()`) are
+**translated automatically**: if both files have a `#version` below 450, `wiiu-shaderc` runs `tools/gl2sdlgpu.py` first (force it with
+`--gl`). The translation, and what your application must then do, is printed:
+
+| In the OpenGL shader | After translation | In your SDL_gpu code |
+|---|---|---|
+| `attribute` / `in` of the vertex shader | `layout(location = N) in`, N in declaration order (`--attrib name=N` forces one) | vertex attribute with that `location` |
+| `varying` / `out` -> `in` | matching locations, paired by name | nothing |
+| `gl_FragColor` or `out vec4` | output at location 0 | nothing |
+| loose `uniform`s (not samplers) | **one std140 uniform block per stage**, in declaration order (vertex: set 1, fragment: set 3) | `SDL_PushGPUVertexUniformData` / `SDL_PushGPUFragmentUniformData`, slot 0, with the std140 layout (a `mat3` takes three 16-byte columns) |
+| `uniform bool b` | an `int` in the block, read as `(b != 0)` | push `0` or `1` as a 32-bit integer |
+| `uniform sampler2D` (and 3D, Cube, 2DArray) | set 2 (fragment) or set 0 (vertex), binding in declaration order | `SDL_BindGPUFragmentSamplers` at that binding |
+| `texture2D`, `precision` lines | `texture`, removed | nothing |
+
+Things the translation does **not** change:
+
+- **`gl_FragCoord` has its origin at the top-left** in SDL_gpu, at the bottom-left in OpenGL. A shader that turns it into texture
+  coordinates (`1.0 - uv.y`) must drop that flip.
+- Texture coordinates and the vertex shader's clip space follow SDL_gpu's conventions (NDC +Y up, texture origin top-left), as for any shader.
+- A shader that already uses `layout()` is rejected with exit code 3: it is already in SDL_gpu style, give it `#version 450` and the
+  `set`/`binding` convention.
+- Features GX2 lacks are rejected as before (exit code 2).
+
+Checked with the two shader pairs of SuperTux (OpenGL 3.3 with a run-time-length blur loop and `gl_FragCoord`, and the OpenGL ES 2.0
+one), which compile unchanged; `tests/shaders` holds small examples of its own. `examples/supertux_probe` runs on the console the
+same constructs (`gl_FragCoord`, a loop with a uniform trip count, `mat3`).
+
 ## Requirements
 
 On the PC that builds your app:
