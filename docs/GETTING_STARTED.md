@@ -203,6 +203,7 @@ Copy `myapp.wuhb` to `sd:/wiiu/apps/` and start it from the Aroma menu. With the
 |---|---|---|
 | Touch never arrives | The window is only on the TV. | Set `SDL_WIIU_WINDOW_TARGET` to `both` or `gamepad` before creating the window. |
 | Uniforms are all zero on the console but fine in Cemu | The `.gsh` was not made with `wiiu-shaderc` (which always compiles uniforms in "block" mode, the only mode the driver sets up). | Convert with `wiiu-shaderc`; follow the binding rules in [SHADERS.md](SHADERS.md). |
+| Uniforms are wrong or missing in Cemu (or Cemu closes) but fine on the console | Cemu does not emulate the driver's default uniform-cache invalidation (once per ring region). | For Cemu builds only, call `SDL_SetHint("SDL_GPU_GX2_UBO_INVALIDATE", "perpush")` before `SDL_Init`. It invalidates on every push: correct, but slower, so do not ship it. See [COMPATIBILITY.md](COMPATIBILITY.md). |
 | `SDL_gpu/GX2: not supported: …` | The feature does not exist on this GPU or is not implemented. | See the "Not implemented" section of [COMPATIBILITY.md](COMPATIBILITY.md). |
 | Hang inside `SDL_OpenAudioDeviceStream` (module only) | Your app does not import `sndcore2` (the Wii U audio library) and you are not using the import library. | Link the import library (it adds the import itself), or reference one `sndcore2` function from your code. |
 | "Out of memory" creating a device | The GPU driver keeps a 24 MiB uniform ring buffer in the app heap. | Free memory elsewhere or create fewer devices. |
