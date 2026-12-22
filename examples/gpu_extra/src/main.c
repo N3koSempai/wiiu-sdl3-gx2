@@ -150,6 +150,7 @@ int main(int argc, char **argv)
     SDL_SetStringProperty(wp, "SDL.window.create.wiiu.target", "gamepad");
     SDL_Window *drc = SDL_CreateWindowWithProperties(wp);
     SDL_DestroyProperties(wp);
+    SDL_SetHint("SDL_GPU_GX2_FLIP_VIEWPORT", "0");   /* geometry written with +Y down in NDC (the older layout) */
     S.dev = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_PRIVATE, false, "gx2");
     if (!tv || !S.dev || !SDL_ClaimWindowForGPUDevice(S.dev, tv)) {
         SDL_Log("ERROR: %s", SDL_GetError());

@@ -419,6 +419,9 @@ int main(int argc, char **argv)
 #ifdef GPU_SUITE_FORCE_MEM2
     SDL_SetHint("SDL_GPU_GX2_RT_MEMORY", "mem2");
 #endif
+    /* The scenes were written with +Y down in NDC (the layout before the viewport flip); keep them as they are. New code should
+       follow SDL_gpu's +Y up: see examples/gpu_orient. */
+    SDL_SetHint("SDL_GPU_GX2_FLIP_VIEWPORT", "0");
 #ifdef GPU_SUITE_CEMU
     SDL_SetHint("SDL_GPU_GX2_UBO_INVALIDATE", "perpush");   /* Cemu necesita la invalidación por push */
 #endif
