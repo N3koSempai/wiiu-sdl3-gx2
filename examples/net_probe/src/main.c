@@ -3,10 +3,37 @@
 #include <SDL3/SDL.h>
 #include <whb/log.h>
 #include <whb/log_udp.h>
+#ifdef NET_PROBE_HOST
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <string.h>
+/* Unicast variant: send every line straight to NET_PROBE_HOST:4405 instead of broadcasting (some routers drop broadcast). */
+static int g_sock = -1;
+static struct sockaddr_in g_dst;
+static void unicast_init(void)
+{
+    unsigned a, b, c, d;
+    if (SDL_sscanf(NET_PROBE_HOST, "%u.%u.%u.%u", &a, &b, &c, &d) != 4) {
+        return;
+    }
+    memset(&g_dst, 0, sizeof(g_dst));
+    g_dst.sin_family = AF_INET;
+    g_dst.sin_port = htons(4405);
+    g_dst.sin_addr.s_addr = htonl((a << 24) | (b << 16) | (c << 8) | d);
+    g_sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+}
+#endif
 
 static void SDLCALL log_out(void *ud, int category, SDL_LogPriority prio, const char *msg)
 {
     (void)ud; (void)category; (void)prio;
+#ifdef NET_PROBE_HOST
+    if (g_sock >= 0) {
+        sendto(g_sock, msg, strlen(msg), 0, (struct sockaddr *)&g_dst, sizeof(g_dst));
+        return;
+    }
+#endif
     WHBLogPrintf("%s", msg);
 }
 
@@ -14,6 +41,9 @@ int main(int argc, char **argv)
 {
     (void)argc; (void)argv;
     WHBLogUdpInit();
+#ifdef NET_PROBE_HOST
+    unicast_init();
+#endif
     SDL_SetLogOutputFunction(log_out, NULL);
     SDL_Log("net_probe: start (SDL %d.%d.%d)", SDL_MAJOR_VERSION, SDL_MINOR_VERSION, SDL_MICRO_VERSION);
 
