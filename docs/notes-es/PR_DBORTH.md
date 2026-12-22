@@ -1,0 +1,27 @@
+# Qué va al PR de `dborth/SDL` (rama `wut-port`) y qué no
+
+Nota de control (22 dic 2026) para no mezclar el trabajo de pruebas con lo que se sube. **Nada de esto se ha enviado**: sin push ni PR hasta que el responsable lo confirme (misma vía que el PR #2: fork propio, rama desde `upstream/wut-port`, uso de IA declarado según lo acordado entonces).
+
+## Estado de referencia
+- `wut-port` = `851b170` (incluye el backend GX2, PR #2). Es lo que fija `tools/fetch-externals.sh`.
+- Fork de trabajo: una carpeta local del fork (remotos `origin` = fork, `upstream` = dborth).
+
+## PR A: viewport volteado (corrección del backend) — LISTO como commit local
+- Rama `gx2-viewport-flip` del fork, commit `7a3a942`, desde `upstream/wut-port`. Toca solo `src/gpu/gx2/`: `gx2_render.c`, `gx2_blit.c`, `gx2_device.c`, `gx2drv.h` (4 archivos, +21/−3).
+- Qué hace: SDL_gpu define NDC con +Y arriba; el backend pasaba el viewport sin voltear y los shaders se convierten con `--flip-vert-y`, así que la imagen salía volteada en vertical. `SetViewport` y el viewport por defecto del render pass se voltean (`GX2SetViewport(x, y+h, w, -h, ...)`); el blit interno usa el viewport sin voltear. Hint `SDL_GPU_GX2_FLIP_VIEWPORT=0` devuelve el comportamiento anterior.
+- Evidencia: `examples/rgpu_check` (antes: cuadro rojo abajo-izquierda; después: arriba-izquierda), `examples/gpu_orient` (orientación y winding/culling según la especificación) y Snake en consola. Probado en Cemu y Snake en consola; **falta** ronda en consola con `gpu_orient` y `rgpu_check`, y comprobar `BasicTriangle`/`TexturedQuad` de SDL_gpu_examples.
+- No incluir en el PR: ejemplos, `tools/`, `docs/`. Se enlazan desde la descripción.
+
+## PR B: renderer `gpu` de SDL en la Wii U — SIN PREPARAR (requisito de la 1.0.3)
+Hoy solo existe como prototipo local en `external/SDL` (sin commitear):
+- `CMakeLists.txt`: 3 líneas tras `set(HAVE_RENDER_GPU TRUE)` que compilan **solo** `src/render/gpu/SDL_shaders_gpu.c` con `SDL_GPU_PRIVATE=1` en la Wii U. (Definir la macro de forma global haría que `SDL_gpu.c` pida el símbolo `PrivateGPUDriver`, que no existe.) Falta decidir si además `SDL_RENDER_GPU` pasa a ON por defecto en la Wii U.
+- `src/render/gpu/SDL_render_private_shaders.h` (archivo nuevo, generado): 7 arrays `.gsh` (5 pares vertex+fragment convertidos con `wiiu-shaderc` desde los `.hlsl` de SDL). Decidir cómo se genera de forma reproducible (dejar el header generado en el árbol, como `blit_gsh.h`).
+- Depende del PR A: sin el viewport volteado el renderer sale al revés.
+
+## Cómo está contaminado `external/SDL` ahora mismo (22 dic)
+`git -C external/SDL status` muestra: `CMakeLists.txt` y los 4 archivos de `src/gpu/gx2/` modificados (idénticos al commit `7a3a942` del PR A, salvo el CMake, que es del PR B) y el header de shaders sin seguimiento. `tools/enable-render-gpu.sh` regenera el header y reaplica el parche de CMake, así que ese estado se reconstruye en cualquier momento.
+
+Para probar otras cosas sin arrastrar esto: no editar `src/gpu/gx2/` ni `CMakeLists.txt` en `external/SDL`; hacer los cambios del driver en el fork (rama aparte desde `upstream/wut-port`, no sobre `gx2-viewport-flip`) y copiarlos a `external/SDL` solo para compilar. Para volver al árbol limpio (hacerlo a mano y a propósito, descarta esos cambios): `git -C external/SDL checkout -- CMakeLists.txt src/gpu/gx2` y borrar `src/render/gpu/SDL_render_private_shaders.h`.
+
+## Antes de enviar cualquiera de los dos
+Documentar el hint en `COMPATIBILITY.md`, corregir lo que `SHADERS.md` dice de la orientación, y subir `SDL_SHA` y el pin del PKGBUILD cuando se acepte el PR. `gpu_suite` y `gpu_extra` fijan el hint en 0 (su geometría usa +Y abajo): migrarlos queda pendiente.

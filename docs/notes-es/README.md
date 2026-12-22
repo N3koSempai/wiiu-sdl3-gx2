@@ -11,6 +11,7 @@ rewritten in English under `docs/`.
 | `POST_MVP.md` | The roadmap: driver and shader-tool improvements, and the options for compute / storage buffers / indirect draw. |
 | `FASE0_RESUMEN.md`, `FASE2_PLAN.md`, `FASE2_RONDA_EXTRA.md` | Summaries of the feasibility spike and of the SDL_gpu driver phase. |
 | `GPU_SUITE.md` | How to read the results of the `gpu_suite` self-checking tests. |
+| `PR_DBORTH.md` | What goes into the PRs to `dborth/SDL` (viewport fix, gpu render driver) and what stays out; current state of `external/SDL`. |
 | `BUGS_DEL_DRIVER.md` | Real bugs of the GPU driver found with the public SDL_gpu examples (already fixed). |
 
 The module's internals are in English: [docs/MODULE_INTERNALS.md](../MODULE_INTERNALS.md).
