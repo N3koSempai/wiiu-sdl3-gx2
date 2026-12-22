@@ -3,7 +3,8 @@
 #   tools/dev-run.sh <console-ip> <app.rpx> [seconds_to_listen]      (default 30)
 # The console must be on the same network and at the Aroma menu that accepts wiiload. The app must call WHBLogUdpInit()
 # (see examples/net_probe). The UDP log is saved in workspace/dev/udp-<time>.log. If nothing arrives, check that the PC firewall
-# lets UDP 4405 in. Needs devkitPro's wiiload and udplogserver (tools/bin). Send an .rpx: it is what wiiload has always carried.
+# lets UDP 4405 in. Per-application firewalls (e.g. Portmaster) can also drop it even when tcpdump sees the packets: allow incoming LAN
+# traffic for udplogserver, or pause them while testing. Needs devkitPro's wiiload and udplogserver (tools/bin). Send an .rpx: it is what wiiload has always carried.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . tools/wiiu-env.sh
