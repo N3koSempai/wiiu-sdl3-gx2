@@ -161,6 +161,11 @@ def main(argv):
     res, report = convert(open(args[0]).read(), open(args[1]).read(), forced)
     open(args[2], "w").write(res["vert"])
     open(args[3], "w").write(res["frag"])
+    # gl_FragCoord is not translated: warn even with --quiet, a silent flip would only show up as a wrong picture
+    for path, stage in ((args[0], "vertex"), (args[1], "fragment")):
+        if re.search(r"\bgl_FragCoord\b", strip_comments(open(path).read())):
+            sys.stderr.write("gl2sdlgpu: warning: the %s shader reads gl_FragCoord. In SDL_gpu its origin is the TOP-left corner "
+                             "(OpenGL: bottom-left): remove any 'height - y' / '1.0 - uv.y' flip made for OpenGL (docs/SHADERS.md)\n" % stage)
     if not quiet:
         e = sys.stderr.write
         e("gl2sdlgpu: layout the application must follow\n")

@@ -43,7 +43,7 @@ Shaders from an OpenGL program (`#version 100` to `330`, loose `uniform`s, `attr
 Things the translation does **not** change:
 
 - **`gl_FragCoord` has its origin at the top-left** in SDL_gpu, at the bottom-left in OpenGL. A shader that turns it into texture
-  coordinates (`1.0 - uv.y`) must drop that flip.
+  coordinates (`1.0 - uv.y`) must drop that flip. `wiiu-shaderc` prints a warning, even with `-q`, when a translated shader reads `gl_FragCoord`.
 - Texture coordinates and the vertex shader's clip space follow SDL_gpu's conventions (NDC +Y up, texture origin top-left), as for any shader.
 - A shader that already uses `layout()` is rejected with exit code 3: it is already in SDL_gpu style, give it `#version 450` and the
   `set`/`binding` convention.
