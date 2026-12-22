@@ -22,8 +22,14 @@
 
 #include "pull_gsh.h"
 #include "bars_gsh.h"
+#if __has_include("fetch_gsh.h")
 #include "fetch_gsh.h"
+#define HAVE_FETCH 1
+#endif
+#if __has_include("mixed_gsh.h")
 #include "mixed_gsh.h"
+#define HAVE_MIXED 1
+#endif
 
 #define RT_W 128
 #define RT_H 128
@@ -432,10 +438,18 @@ int main(int argc, char **argv)
     SDL_GPUShader *fs_pull = mk_shader(pull_gsh, pull_gsh_len, SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 0, 0);
     SDL_GPUShader *vs_bars = mk_shader(bars_gsh, bars_gsh_len, SDL_GPU_SHADERSTAGE_VERTEX, 0, 0, 0);
     SDL_GPUShader *fs_bars = mk_shader(bars_gsh, bars_gsh_len, SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 0, 1);
+#ifdef HAVE_FETCH
     SDL_GPUShader *vs_fetch = mk_shader(fetch_gsh, fetch_gsh_len, SDL_GPU_SHADERSTAGE_VERTEX, 0, 0, 0);
     SDL_GPUShader *fs_fetch = mk_shader(fetch_gsh, fetch_gsh_len, SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 1, 0);
+#else
+    SDL_GPUShader *vs_fetch = NULL, *fs_fetch = NULL;
+#endif
+#ifdef HAVE_MIXED
     SDL_GPUShader *vs_mixed = mk_shader(mixed_gsh, mixed_gsh_len, SDL_GPU_SHADERSTAGE_VERTEX, 0, 0, 0);
     SDL_GPUShader *fs_mixed = mk_shader(mixed_gsh, mixed_gsh_len, SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 0, 1);
+#else
+    SDL_GPUShader *vs_mixed = NULL, *fs_mixed = NULL;
+#endif
 
     /* T1 */
     g_cur = 0;
