@@ -15,6 +15,14 @@
 
 **Estado:** prototipo local en este repo (`tools/enable-render-gpu.sh`, compilación aparte en `workspace/sdl_build_rgpu`) y `examples/snake` (demo de SDL forzada al renderer `gpu`). **Antes de subir nada:** ronda en consola con `snake` (¿los shaders enlazan bien por separado? ¿el avanzado crea? ¿el botón A es el 0?), y anotar los fallos del backend que aparezcan. Cemu necesita `SDL_GPU_GX2_UBO_INVALIDATE=perpush`, que esta ruta no fija.
 
+### Hallazgo de la primera ronda con `snake` (22 dic 2026): el backend voltea la imagen en vertical
+
+`snake` funcionó en consola (renderer `gpu`, backend GX2), pero el D-pad arriba/abajo parecía invertido. Causa: **la imagen sale volteada verticalmente**. `examples/rgpu_check` (rectángulos de color en las 4 esquinas + textura asimétrica + línea) lo confirma en Cemu: el cuadro rojo (arriba-izquierda) sale abajo-izquierda; rellenos, línea y textura se voltean juntos, el eje X es correcto. Dando igual si los shaders se convierten desde HLSL (glslang) o desde el SPIR-V de SDL (DXC): `SHADER_SRC=spv tools/enable-render-gpu.sh`.
+
+**Causa probable (leída del código, sin corregir aún):** SDL_gpu define NDC con +Y arriba y origen del viewport arriba-izquierda; el backend de Vulkan voltea el viewport (`height = -h`) para cumplirlo. Nuestro backend no voltea nada (`GX2D_SetViewport` pasa el viewport tal cual) y `wiiu-shaderc` usa `--flip-vert-y` (V-7), así que se comporta como Vulkan **sin** ese volteo (+Y de NDC abajo). La suite lo da por bueno (`gpu_suite/scenes.c`: "convención Vulkan: y=-1 arriba"), por eso nunca falló. `docs/SHADERS.md` dice que los shaders de SDL_gpu de otras plataformas valen tal cual: no es cierto para la orientación.
+
+**Pendiente de decidir (afecta al driver ya publicado):** corregirlo en el backend (voltear el viewport, o dejar de pasar `--flip-vert-y` y ajustar winding/scissor) y actualizar las expectativas de `gpu_suite`; comprobar antes si los ejemplos públicos (`BasicTriangle`, `TexturedQuad`) salen boca abajo. Como toca `src/gpu/gx2`, va por PR al fork/`wut-port` junto con lo de la 1.0.3.
+
 ## Rendimiento de uniforms del driver SDL_gpu/GX2
 Estado actual (V-24): 0,74 µs/draw con 2 pushes, 8,9 % del frame con 2000 draws. H2 cumplida; no hay urgencia.
 

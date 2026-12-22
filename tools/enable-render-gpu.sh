@@ -30,9 +30,27 @@ tri_texture_rgb   tri_texture  texture_rgb
 tri_texture_rgba  tri_texture  texture_rgba
 tri_texture_adv   tri_texture  texture_advanced
 "
+# SHADER_SRC=hlsl (default): convert the .hlsl files with glslang.  SHADER_SRC=spv: convert the SPIR-V that SDL already ships
+# (made by shadercross/DXC) from the *.spv.h headers. The two paths do not give the same image (see docs/notes-es/POST_MVP.md).
+SHADER_SRC="${SHADER_SRC:-hlsl}"
+SPV="$PWD/workspace/render_gpu_spv"
+if [ "$SHADER_SRC" = spv ]; then
+  mkdir -p "$SPV"
+  python3 - "$SH" "$SPV" <<'PYEOF'
+import re, sys
+sh, out = sys.argv[1:3]
+for n in ["linepoint.vert", "tri_color.vert", "tri_texture.vert", "color.frag", "texture_rgb.frag", "texture_rgba.frag", "texture_advanced.frag"]:
+    nums = re.findall(r"0x([0-9a-fA-F]{2})", open(f"{sh}/{n}.spv.h").read())
+    open(f"{out}/{n}.spv", "wb").write(bytes(int(x, 16) for x in nums))
+PYEOF
+fi
 echo "$PAIRS" | while read -r name vs fs; do
   [ -n "$name" ] || continue
-  tools/wiiu-shaderc -q -vs "$SH/$vs.vert.hlsl" -fs "$SH/$fs.frag.hlsl" -o "$OUT/$name.gsh"
+  if [ "$SHADER_SRC" = spv ]; then
+    tools/wiiu-shaderc -q -vs "$SPV/$vs.vert.spv" -fs "$SPV/$fs.frag.spv" -o "$OUT/$name.gsh"
+  else
+    tools/wiiu-shaderc -q -vs "$SH/$vs.vert.hlsl" -fs "$SH/$fs.frag.hlsl" -o "$OUT/$name.gsh"
+  fi
 done
 
 emit() {   # c_identifier file
