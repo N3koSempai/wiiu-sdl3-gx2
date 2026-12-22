@@ -69,3 +69,12 @@ Cemu 1.12.1 añadió `GX2SetComputeShader`/`GX2DispatchCompute` (changelog), lo 
 - Endianness en el descriptor (`ENDIAN_8IN32` para palabras de 32 bits; el Wii U es big-endian).
 - Sin espejo en CPU, sin copias, sin espera; hay que invalidar la caché de texturas del rango antes de leer.
 - No usa `GX2SetShaderExportBuffer`: es independiente del compute.
+
+## Hallazgo (22 dic): Cemu no puede ejecutar lecturas de storage buffer
+En el analizador de shaders de Cemu (`LatteDecompilerAnalyzer.cpp`) la instrucción `VFETCH` solo se admite para buffers de uniforms
+(recursos `0x80`..`0x8F`) y para el anillo de entrada de geometría (`0x9F`); cualquier otro índice cae en un `debugBreakpoint`.
+El storage buffer nativo de CafeGLSL usa el banco de **texturas** (índices 0..15 en pixel, `0xA0`+ en vertex), así que en Cemu el
+pipeline falla al crearse ("GLSL parsing failed ... 'uf_blockVS' : undeclared identifier"). Consecuencias:
+- Las lecturas de storage buffer en vertex/pixel **solo se pueden validar en la consola**.
+- En Cemu sí se prueban las storage textures de lectura (son texturas normales), la subida y el readback de buffers.
+- Usar el banco de uniforms (`0x80`+) permitiría probarlo en Cemu, pero es otro camino con otros límites de tamaño; no se hace sin decidirlo.
