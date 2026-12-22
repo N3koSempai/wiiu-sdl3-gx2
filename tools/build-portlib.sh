@@ -25,16 +25,8 @@ cmake --install workspace/sdl_build --prefix "$PWD/$PREFIX" >/dev/null
 # SDL writes into sdl3.pc the prefix it was installed with, i.e. our staging directory. A package must say where it will really live.
 sed -i "s|^prefix=.*|prefix=/$PREFIX_REL|" "$PREFIX/lib/pkgconfig/sdl3.pc"
 
-# 2. Our driver, compiled like the rest of the project, and added to the SAME archive: SDL_gpu.o references PrivateGPUDriver
-#    (strong reference), so the linker pulls the driver out of libSDL3.a on demand and the app needs nothing else.
-CC=$DEVKITPPC/bin/powerpc-eabi-gcc; AR=$DEVKITPPC/bin/powerpc-eabi-ar
-SDLBLD=workspace/sdl_build; SDLSRC=external/SDL
-$CC -mcpu=750 -meabi -mhard-float -O2 -ffunction-sections -fdata-sections -Wno-unused-function \
-    -D__WIIU__ -D__WUT__ -DSDL_STATIC_LIB -DUSING_GENERATED_CONFIG_H \
-    -I src/gpu_gx2 -I "$SDLBLD/include-config-release/build_config" -I "$SDLBLD/include-revision" \
-    -I "$SDLSRC/include" -I "$SDLSRC/src" -I "$WUT_ROOT/include" \
-    -c src/gpu_gx2/gx2_driver.c -o "$OUT/obj/gx2_driver.o"
-$AR rs "$PREFIX/lib/libSDL3.a" "$OUT/obj/gx2_driver.o" 2>/dev/null
+SDLSRC=external/SDL
+# 2. The GX2 SDL_gpu backend is part of SDL itself (src/gpu/gx2, built into libSDL3.a), so nothing else is added to the archive.
 
 # Release hygiene: the debug info records the absolute paths of the machine that built the library (home folder, toolchain location).
 # A published package must not carry them, so strip the debug sections (symbols stay, so linking and backtraces still work).
@@ -52,7 +44,7 @@ cp LICENSE "$PREFIX/share/licenses/$PKGNAME/LICENSE"   # this project (zlib)
 cp "$SDLSRC/LICENSE.txt" "$PREFIX/share/licenses/$PKGNAME/LICENSE-SDL.txt" 2>/dev/null || cp "$SDLSRC"/LICEN[CS]E* "$PREFIX/share/licenses/$PKGNAME/" 2>/dev/null || true
 cat > "$PREFIX/share/licenses/$PKGNAME/README" <<EOF
 $PKGNAME $PKGVER-$PKGREL
-Contains SDL $SDL_VERSION (dborth/SDL, branch wut-port, built with -DSDL_GPU_PRIVATE=1) plus an SDL_gpu driver on top of GX2.
+Contains SDL $SDL_VERSION (dborth/SDL, branch wut-port), which includes the SDL_gpu backend on top of GX2.
 It replaces the stock wiiu-sdl3 library (provides/conflicts wiiu-sdl3): same API and file names, with SDL_gpu available.
 EOF
 
@@ -61,4 +53,4 @@ TAR=$OUT/$PKGNAME-$PKGVER-$PKGREL.tar.gz
 tar -C "$STAGE" -czf "$TAR" "$PREFIX_REL"
 echo "staged: $PREFIX"
 echo "package: $TAR ($(du -h "$TAR" | cut -f1))"
-$DEVKITPPC/bin/powerpc-eabi-nm -A "$PREFIX/lib/libSDL3.a" 2>/dev/null | grep -E "gx2_driver.o:.*D PrivateGPUDriver"
+$DEVKITPPC/bin/powerpc-eabi-nm -A "$PREFIX/lib/libSDL3.a" 2>/dev/null | grep -E "gx2_driver.o:.*D GX2Driver"

@@ -11,12 +11,11 @@ file(GLOB EX_SRC ${EXD}/Examples/*.c)
 list(FILTER EX_SRC EXCLUDE REGEX "/(Common|main)\\.c$")
 
 add_executable(gpu_examples
-  src/main.c src/Common.c ${EX_SRC} ${ROOT}/examples/gpu_suite/src/suite.c
-  ${ROOT}/src/gpu_gx2/gx2_driver.c)
+  src/main.c src/Common.c ${EX_SRC} ${ROOT}/examples/gpu_suite/src/suite.c)
 
 target_include_directories(gpu_examples PRIVATE
   ${SDL_BLD}/include-config-release/build_config ${SDL_BLD}/include-revision
-  ${SDL_SRC}/include ${SDL_SRC}/src ${ROOT}/src/gpu_gx2 ${CMAKE_CURRENT_LIST_DIR}/src
+  ${SDL_SRC}/include ${SDL_SRC}/src ${CMAKE_CURRENT_LIST_DIR}/src
   ${EXD}/Examples ${EXD} ${ROOT}/examples/gpu_suite/src ${ROOT}/examples/gpu_suite ${ROOT}/examples/gpu_bench/src)
 target_compile_definitions(gpu_examples PRIVATE SDL_STATIC_LIB USING_GENERATED_CONFIG_H)
 target_compile_options(gpu_examples PRIVATE -Wall -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-parameter)
