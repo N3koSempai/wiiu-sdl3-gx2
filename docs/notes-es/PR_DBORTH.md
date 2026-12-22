@@ -25,3 +25,19 @@ Para probar otras cosas sin arrastrar esto: no editar `src/gpu/gx2/` ni `CMakeLi
 
 ## Antes de enviar cualquiera de los dos
 Documentar el hint en `COMPATIBILITY.md`, corregir lo que `SHADERS.md` dice de la orientación, y subir `SDL_SHA` y el pin del PKGBUILD cuando se acepte el PR. `gpu_suite` y `gpu_extra` fijan el hint en 0 (su geometría usa +Y abajo): migrarlos queda pendiente.
+
+## Incluir `wiiu-shaderc` en el fork: pendiente de hablar con dborth (22 dic 2026)
+
+El responsable del proyecto hablará con dborth sobre incluir la herramienta. **No se propone nada hasta su respuesta.**
+
+**Por qué importa.** Con solo el fork de dborth: el driver y sus shaders internos (blit, mipmaps) y la suite de `test/wiiu` funcionan porque llevan los `.gsh` ya compilados; el PR B añadiría los `.gsh` del renderer `gpu`, así que `SDL_Renderer` sobre `SDL_gpu` correría sin herramientas extra. Pero el device solo acepta `SDL_GPU_SHADERFORMAT_PRIVATE` (`.gsh`): no acepta SPIR-V, HLSL ni GLSL. Quien escriba shaders propios no tiene cómo convertirlos con el fork solo. La salida manual existe (CafeGLSL de Exzap, público, más glslang y SPIRV-Cross, como `examples/gpu_suite/build_shaders.sh`), pero exige acertar con `--flip-vert-y`, `--fixup-clipspace` y el modo uniform block. `wiiu-shaderc` encapsula eso.
+
+**Qué hay que decirle.**
+- Qué es: script bash (`tools/wiiu-shaderc`) que encadena glslang, `spirv-val`, una comprobación de funciones no soportadas, SPIRV-Cross y `glslcompiler` de CafeGLSL; entrada GLSL, HLSL o SPIR-V, salida `.gsh`. Ver `docs/SHADERS.md`.
+- Dependencias externas, no incluidas: glslang, SPIRV-Cross, CafeGLSL (binario publicado por Exzap, mezcla de licencias permisivas; el repo tiene `tools/fetch-externals.sh` con versión y SHA-256 fijados). El script en sí sería zlib.
+- Alternativas a incluirla en el árbol: enlazarla desde la documentación y los PR (como los ejemplos), o dejarla en un repo aparte.
+- Precedente: el PR #2 ya incluyó `test/wiiu`, que no es el driver.
+
+**Si dborth acepta**, decidir antes: ubicación (`tools/` o `build-scripts/`), cómo se obtienen las dependencias sin meter binarios, y que la herramienta no sea requisito para compilar SDL. **Si no acepta**, el fork debe documentar al menos que los shaders se convierten con una herramienta externa y dónde conseguirla.
+
+**Trabajo previo que mejora el caso** (en nuestro repo, sin subir): el modo GLSL de OpenGL (aceptar `#version 330` con uniforms sueltos, como los shaders de SuperTux, sin reescribirlos a la convención Vulkan de SDL_gpu).
