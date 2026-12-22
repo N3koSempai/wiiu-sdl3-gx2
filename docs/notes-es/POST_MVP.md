@@ -2,6 +2,19 @@
 
 **Decisión (18 dic 2026, confirmada por el responsable del proyecto):** estas mejoras NO forman parte del MVP. Se retoman cuando la versión 1 esté estable y documentada. Se registran aquí para no perderlas.
 
+## Requisito para la 1.0.3: renderer `gpu` de SDL sobre el backend GX2 (22 dic 2026)
+
+**Decisión del responsable del proyecto:** subir a `dborth/SDL` (rama `wut-port`) lo necesario para que el renderer `gpu` de SDL (`SDL_Renderer` dibujado con SDL_gpu) funcione en la Wii U con nuestro backend. Es **requisito de la 1.0.3** (con la misma vía que el PR #2: fork propio, PR a `wut-port`, declarar el uso de IA según lo acordado entonces; no hacer push ni abrir el PR sin confirmación).
+
+**Por qué hace falta (comprobado leyendo el código, 22 dic):** en `wut-port` el renderer `gpu` está apagado en la Wii U ("no GX2 render shaders yet"). Encenderlo sin más falla: `SDL_shaders_gpu.c` solo usa shaders PRIVATE si se compila con `SDL_GPU_PRIVATE`, y falta `SDL_render_private_shaders.h`; definir la macro de forma global hace que `SDL_gpu.c` pida un símbolo `PrivateGPUDriver` que no existe.
+
+**Qué se subiría:**
+1. Los shaders del renderer (`src/render/gpu/shaders/*.hlsl`) convertidos a `.gsh` y empaquetados en `SDL_render_private_shaders.h` (5 pares vertex+fragment; todos convierten con `wiiu-shaderc`, el avanzado pesa ~8 KB).
+2. En `CMakeLists.txt`: `SDL_GPU_PRIVATE=1` solo para `SDL_shaders_gpu.c` en la Wii U, y `SDL_RENDER_GPU` por defecto en ON (o al menos activable sin parches).
+3. Decidir cómo se genera el header de forma reproducible para quien no tenga `wiiu-shaderc` (por ejemplo, dejar el header generado en el árbol, como `blit_gsh.h`).
+
+**Estado:** prototipo local en este repo (`tools/enable-render-gpu.sh`, compilación aparte en `workspace/sdl_build_rgpu`) y `examples/snake` (demo de SDL forzada al renderer `gpu`). **Antes de subir nada:** ronda en consola con `snake` (¿los shaders enlazan bien por separado? ¿el avanzado crea? ¿el botón A es el 0?), y anotar los fallos del backend que aparezcan. Cemu necesita `SDL_GPU_GX2_UBO_INVALIDATE=perpush`, que esta ruta no fija.
+
 ## Rendimiento de uniforms del driver SDL_gpu/GX2
 Estado actual (V-24): 0,74 µs/draw con 2 pushes, 8,9 % del frame con 2000 draws. H2 cumplida; no hay urgencia.
 
