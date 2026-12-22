@@ -206,7 +206,7 @@ The full reasoning for each is in `docs/notes-es/POST_MVP.md` (Spanish working n
   so the last frame, `SDL_WaitForGPUIdle` and `SDL_DestroyGPUDevice` are safe to call (before 1.0.1 they hung the console).
 - **Module mode needs `sndcore2`.** The audio library of the console must be imported by the app. The import library does this
   automatically; if you call the module by hand through `OSDynLoad` you must import it yourself, or opening an audio device hangs.
-- **Versions.** SDL is pinned to **3.4.19** (the `wut-port` branch, commit `3696e78`). The module has version 1.0.0 and **ABI version 1**.
+- **Versions.** SDL is pinned to **3.4.19** (the `wut-port` branch, commit `851b170`, which includes the GX2 backend). The module has version 1.0.0 and **ABI version 1**.
   Adding SDL functions does not change the ABI; removing or changing one does, and the app then refuses to start with a clear message.
 - **Cemu.** The static build runs in Cemu; the module does not. Cemu differs from the console: it needs
   `SDL_GPU_GX2_UBO_INVALIDATE=perpush`, reading render targets back returns zeros, and cubemap faces can come out mixed. When the two
