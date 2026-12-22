@@ -121,12 +121,13 @@ were wrong expectations in the tests and a few driver details, fixed, and the re
 ### Driver hints
 
 Set with `SDL_SetHint` before you use the feature. `SDL_GPU_GX2_RT_MEMORY` is read each time a texture is created,
-`SDL_GPU_GX2_FLIP_WINDING` and `SDL_GPU_GX2_POINT_SIZE` each time a pipeline is created, and `SDL_GPU_GX2_UBO_INVALIDATE` each time a command buffer is acquired:
+`SDL_GPU_GX2_FLIP_WINDING` and `SDL_GPU_GX2_POINT_SIZE` each time a pipeline is created, and `SDL_GPU_GX2_UBO_INVALIDATE` and `SDL_GPU_GX2_FLIP_VIEWPORT` each time a command buffer is acquired:
 
 | Hint | Values | What it does |
 |---|---|---|
 | `SDL_GPU_GX2_RT_MEMORY` | `mem1`, `mem2`, unset = automatic | Where render targets are placed. `mem1` fails if it does not fit. |
 | `SDL_GPU_GX2_FLIP_WINDING` | `0` / `1` | Flips triangle winding if your content appears culled the wrong way. |
+| `SDL_GPU_GX2_FLIP_VIEWPORT` | `0` / `1`, unset = `1` | Flips the GX2 viewport vertically so clip-space +Y is up and the origin is the top-left, as SDL_gpu specifies. Set `0` for the old layout (content written with +Y down). Read each time a command buffer is acquired. |
 | `SDL_GPU_GX2_POINT_SIZE` | a number | Point size for point lists (the hardware has no per-vertex size here). |
 | `SDL_GPU_GX2_UBO_RING_KB` | `64` to `32768` (KiB), unset = `8192` | Size of each of the 3 regions of the uniform ring (default 3 × 8 MiB = 24 MiB). Read when the device is created. Lower it if "Out of memory" appears; a push larger than one region fails. |
 | `SDL_GPU_GX2_UBO_INVALIDATE` | `perpush`, `region`, unset | How the uniform cache is invalidated. The default is fastest and validated on the console; **`perpush` is required in Cemu**. |

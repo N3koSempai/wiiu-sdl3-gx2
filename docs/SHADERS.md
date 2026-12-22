@@ -70,6 +70,10 @@ from 2021; newer versions with modern shaders have not been tried.
 
 These are SDL_gpu's own conventions for SPIR-V, so shaders written for SDL_gpu on other platforms already follow them.
 
+Orientation follows SDL_gpu too: clip-space +Y is up, and the viewport, texture and `gl_FragCoord` origin is the top-left. The driver
+flips the GX2 viewport so that this holds on the console; without that flip the image of a shader that follows the convention comes out
+upside down. `SDL_GPU_GX2_FLIP_VIEWPORT=0` restores the old, unflipped layout (see [COMPATIBILITY.md](COMPATIBILITY.md#driver-hints)).
+
 | Stage | Resource | Set |
 |---|---|---|
 | Vertex | uniform buffers | `set = 1` |

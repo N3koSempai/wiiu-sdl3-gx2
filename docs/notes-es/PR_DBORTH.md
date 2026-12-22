@@ -41,3 +41,6 @@ El responsable del proyecto hablará con dborth sobre incluir la herramienta. **
 **Si dborth acepta**, decidir antes: ubicación (`tools/` o `build-scripts/`), cómo se obtienen las dependencias sin meter binarios, y que la herramienta no sea requisito para compilar SDL. **Si no acepta**, el fork debe documentar al menos que los shaders se convierten con una herramienta externa y dónde conseguirla.
 
 **Trabajo previo que mejora el caso** (en nuestro repo, sin subir): el modo GLSL de OpenGL (aceptar `#version 330` con uniforms sueltos, como los shaders de SuperTux, sin reescribirlos a la convención Vulkan de SDL_gpu).
+
+
+(22 dic 2026) Documentación del PR A hecha en este repo: hint `SDL_GPU_GX2_FLIP_VIEWPORT` en `docs/COMPATIBILITY.md` y orientación en `docs/SHADERS.md`. Pendiente solo: pin `SDL_SHA`/PKGBUILD tras aceptarse el PR.
