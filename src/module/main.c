@@ -1,4 +1,4 @@
-/* Módulo de Aroma "SDL3 para Wii U": SDL 3.4.19 (port wut) + driver SDL_gpu->GX2 (src/gpu_gx2).
+/* Módulo de Aroma "SDL3 para Wii U": SDL 3.4.19 (port wut) + backend SDL_gpu->GX2 (external/SDL/src/gpu/gx2, ya dentro de libSDL3.a).
  * Exporta la API pública de SDL3 (exports_gen.c, generado por tools/gen-sdl3-exports.sh).
  * Las apps lo enlazan con la librería de importación (src/module/import, ver docs/MODULE_INTERNALS.md). */
 #include <wums.h>
@@ -23,7 +23,7 @@ WUMS_USE_WUT_DEVOPTAB();
  * importación nos pasa, en la primera llamada, las funciones MEMAllocFromDefaultHeapEx / MEMFreeToDefaultHeap que la propia
  * app tiene importadas de coreinit (así no dependemos de cómo cambian esas variables entre apps). */
 extern bool SDL_SetMemoryFunctions(void *(*m)(size_t), void *(*c)(size_t, size_t), void *(*r)(void *, size_t), void (*f)(void *));
-extern void *(*gx2d_ext_alloc)(uint32_t size, int32_t align);   /* src/gpu_gx2/gx2_device.c */
+extern void *(*gx2d_ext_alloc)(uint32_t size, int32_t align);   /* external/SDL/src/gpu/gx2/gx2_device.c */
 extern void (*gx2d_ext_free)(void *p);
 
 static void *(*s_app_alloc)(uint32_t, int32_t);

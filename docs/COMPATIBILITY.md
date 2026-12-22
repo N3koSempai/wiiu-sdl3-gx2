@@ -78,7 +78,7 @@ not in `SDL3/SDL_hints.h`; write them as strings. Two windows at most (see below
 
 ## 3. SDL_gpu
 
-SDL's GPU API runs on our own backend (`src/gpu_gx2`), named `"gx2"`. Create the device with `SDL_GPU_SHADERFORMAT_PRIVATE`. The
+SDL's GPU API runs on the GX2 backend that ships in SDL's `wut-port` branch (`src/gpu/gx2`), named `"gx2"`. Create the device with `SDL_GPU_SHADERFORMAT_PRIVATE`. The
 backend is chosen whenever SDL's video driver is the Wii U one.
 
 ### What works

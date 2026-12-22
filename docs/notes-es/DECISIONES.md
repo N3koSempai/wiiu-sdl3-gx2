@@ -257,6 +257,13 @@ fotos se ven lavados por la cámara (rojo → naranja, verde → pálido); no es
   (`tools/build-sdl.sh`, 7 s). Plan por etapas en `docs/FASE2_PLAN.md`. El driver reutiliza las salidas del backend de vídeo
   (color buffers ya en MEM1, contextos, `WIIU_PresentOutputs`, listener de HOME).
 
+- **D-19b. SUPERADA (21 dic): el driver GX2 vive ahora dentro de SDL.** El owner de `dborth/SDL` (rama `wut-port`) invitó a aportarlo
+  como `src/gpu/gx2`; el PR #2 se mergeó (`851b170`). `SDL_SHA` apunta a ese commit, `tools/build-sdl.sh` ya no usa `SDL_GPU_PRIVATE`
+  (y desactiva `SDL_RENDER_GPU`, que necesita un header de shaders ausente), el símbolo es `GX2Driver` y `src/gpu_gx2/` se eliminó.
+  El módulo de Aroma aísla `gx2_driver.o` junto al resto de `libSDL3.a` (`tools/isolate-sdl.sh`). Los cambios futuros del driver se
+  hacen en el fork (`N3koSempai/SDL`) como PR a `wut-port` y luego se sube `SDL_SHA`. La política de no-IA de libsdl-org sigue vigente
+  para el SDL oficial.
+
 - **V-23. Fase 2, primer driver SDL_gpu → GX2 funcionando (17 dic, Cemu).** Código en `src/gpu_gx2/` (unidad única `gx2_driver.c`:
   `gx2_resource.c`, `gx2_render.c`, `gx2_device.c`), fuera de SDL (D-19). App de pruebas `examples/gpu_suite` (66 escenas
   autoverificables + 5 páginas en TV y GamePad). Reglas aprendidas:

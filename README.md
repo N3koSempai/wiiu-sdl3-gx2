@@ -83,12 +83,12 @@ The only change to the examples is how they create the device and load their sha
 
 | Piece | Path | What it is |
 |---|---|---|
-| GPU backend | `src/gpu_gx2` | Translates `SDL_gpu` to GX2. Linked from outside SDL. |
+| GPU backend | `external/SDL/src/gpu/gx2` | Translates `SDL_gpu` to GX2. Part of the `wut-port` branch of SDL (merged from [dborth/SDL#2](https://github.com/dborth/SDL/pull/2)). |
 | Shader converter | `tools/wiiu-shaderc` | GLSL / HLSL / SPIR-V → `.gsh` for the Wii U GPU. |
 | Aroma module | `sdl3.wms` | SDL3 installed once on the SD card, shared by every app. |
 | Import library | `libSDL3_module.a` | What an app links to use the module. |
 | Static library | `wiiu-sdl3-gx2` | SDL + GPU backend as a normal devkitPro portlib. |
-| SDL 3.4.19 | `external/SDL` | The [`wut-port`](https://github.com/dborth/SDL/tree/wut-port) branch, unmodified. |
+| SDL 3.4.19 | `external/SDL` | The [`wut-port`](https://github.com/dborth/SDL/tree/wut-port) branch, unmodified, pinned to the commit that includes the GX2 backend. |
 
 ### Module or static library?
 

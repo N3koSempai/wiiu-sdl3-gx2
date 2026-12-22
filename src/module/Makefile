@@ -23,11 +23,11 @@ WUT_ROOT := $(DEVKITPRO)/wut
 #-------------------------------------------------------------------------------
 TARGET		:=	sdl3
 BUILD		:=	build
-SOURCES		:=	$(MODDIR) $(PROJ)/src/gpu_gx2
+SOURCES		:=	$(MODDIR)
 DATA		:=
 SDLSRC		:=	$(PROJ)/external/SDL
 SDLBLD		:=	$(PROJ)/workspace/sdl_build
-INCLUDES	:=	$(MODDIR) $(PROJ)/src/gpu_gx2 $(SDLBLD)/include-config-release/build_config $(SDLBLD)/include-revision $(SDLSRC)/include $(SDLSRC)/src
+INCLUDES	:=	$(MODDIR) $(SDLBLD)/include-config-release/build_config $(SDLBLD)/include-revision $(SDLSRC)/include $(SDLSRC)/src
 
 #-------------------------------------------------------------------------------
 # options for code generation
@@ -101,7 +101,7 @@ endif
 #-------------------------------------------------------------------------------
 
 export OFILES_BIN	:=	$(addsuffix .o,$(BINFILES))
-export OFILES_SRC	:=	$(CPPFILES:.cpp=.o) $(CFILES:.c=.o) $(SFILES:.s=.o) gx2_driver_iso.o
+export OFILES_SRC	:=	$(CPPFILES:.cpp=.o) $(CFILES:.c=.o) $(SFILES:.s=.o)
 export OFILES 	:=	$(OFILES_BIN) $(OFILES_SRC)
 export HFILES_BIN	:=	$(addsuffix .h,$(subst .,_,$(BINFILES)))
 
@@ -129,8 +129,7 @@ clean:
 else
 .PHONY:	all
 
-# gx2_driver.o no está en OFILES (solo su versión aislada), pero su .d lista los .c que incluye (compilación unitaria): hay que leerlo
-DEPENDS	:=	$(OFILES:.o=.d) gx2_driver.d
+DEPENDS	:=	$(OFILES:.o=.d)
 
 #-------------------------------------------------------------------------------
 # main targets
@@ -141,10 +140,6 @@ $(OUTPUT).wms	:	$(OUTPUT).elf
 $(OUTPUT).elf	:   $(OFILES)
 
 $(OFILES_SRC)	: $(HFILES_BIN)
-
-# El estado global del driver se aísla igual que el de SDL (ver tools/isolate-object.sh y main.c)
-gx2_driver_iso.o : gx2_driver.o $(PROJ)/tools/isolate-object.sh
-	@$(PROJ)/tools/isolate-object.sh $< $@
 
 #-------------------------------------------------------------------------------
 # you need a rule like this for each extension you use as binary data

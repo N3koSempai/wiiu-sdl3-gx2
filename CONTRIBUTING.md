@@ -9,10 +9,11 @@ now is, working or not. See [what is untested](docs/COMPATIBILITY.md#8-not-teste
 
 - The code was written mostly by AI under supervision; **every claim of "works" must come from a person running it on a physical Wii U.**
   When you add something, say how it was tested (console, Cemu, or only compiled).
-- **Do not edit `external/SDL`.** It is the `wut-port` branch of SDL, unmodified. The GPU driver (`src/gpu_gx2`) is linked from *outside* SDL
-  through SDL's `SDL_GPU_PRIVATE` hook, and everything the module needs to change in SDL's behaviour is done when linking (see
+- **Do not edit `external/SDL`.** It is the `wut-port` branch of SDL, unmodified. The GPU driver lives in SDL itself (`src/gpu/gx2`):
+  changes to it go upstream as a pull request to [dborth/SDL](https://github.com/dborth/SDL) (`wut-port`), and then `SDL_SHA` in
+  `tools/fetch-externals.sh` is bumped here. Everything the module needs to change in SDL's behaviour is done when linking (see
   `tools/isolate-object.sh`).
-- **Do not send code from this repository to upstream SDL.** SDL's own policy (`external/SDL/CLAUDE.md`) forbids contributions written with
+- **Do not send code from this repository to the official SDL (libsdl-org/SDL).** The GX2 backend went only to the `wut-port` fork, at its maintainer's invitation. SDL's own policy (`external/SDL/CLAUDE.md`) forbids contributions written with
   generative AI; much of this code was.
 - Messages the code shows or returns (`OSFatal`, `SDL_SetError`, logs) are in **English**, without accents. Documentation is in English;
   the working notes in `docs/notes-es/` are in Spanish and are kept as a record.
@@ -24,7 +25,6 @@ now is, working or not. See [what is untested](docs/COMPATIBILITY.md#8-not-teste
 
 | Path | What it is |
 |---|---|
-| `src/gpu_gx2/` | The SDL_gpu → GX2 driver (one compilation unit: `gx2_driver.c` includes the others). |
 | `src/module/` | The Aroma module: `main.c`, the generated export list, and `import/` (the import library's resolver and stubs). |
 | `tools/` | Build scripts and the shader tool. `tools/wiiu-env.sh` sets up the toolchain environment. |
 | `examples/` | Test and demo apps. `sdl3_module_tests` (m1–m5, s3–s5), `gpu_suite`, `gpu_examples`, `portlib_test`, early spikes (`h0_*`). |
