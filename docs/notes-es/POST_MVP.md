@@ -67,6 +67,7 @@ Estado: funciona y pasa 10/10 pruebas; 16/17 pares de SDL_gpu_examples convierte
 - Es la misma mejora P-2 de arriba: la herramienta fusionaría los bloques de vértice y fragmento al convertir.
 
 ## Compute, storage buffers (SSBO) e indirect draw: opciones para después del MVP (19 dic 2026)
+Ver también `STORAGE_COMPUTE_REFERENCIA.md` (22 dic): GX2 **sí exporta** símbolos de compute y export buffer (faltan solo los headers de wut), así que la premisa de abajo está superada.
 Estado: el driver no los soporta; GX2 no expone compute ni SSBO. Los ejemplos afectados de SDL_gpu_examples dan AVISOS/FALLA (BasicCompute, ComputeUniforms, ToneMapping, CustomSampling, DrawIndirect, ComputeSampler, CopyAndReadback, PullSpriteBatch). La `wiiu-shaderc` los rechaza hoy con código 2. Esto es un análisis previo: **nada está probado en consola** y los esfuerzos son estimaciones.
 
 ### C-1. SSBO de solo lectura emulado como textura o uniform block (prioridad alta, esfuerzo medio)
