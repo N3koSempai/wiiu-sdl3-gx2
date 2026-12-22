@@ -9,7 +9,7 @@ Nota de control (22 dic 2026) para no mezclar el trabajo de pruebas con lo que s
 ## PR A: viewport volteado (corrección del backend) — LISTO como commit local
 - Rama `gx2-viewport-flip` del fork, commit `7a3a942`, desde `upstream/wut-port`. Toca solo `src/gpu/gx2/`: `gx2_render.c`, `gx2_blit.c`, `gx2_device.c`, `gx2drv.h` (4 archivos, +21/−3).
 - Qué hace: SDL_gpu define NDC con +Y arriba; el backend pasaba el viewport sin voltear y los shaders se convierten con `--flip-vert-y`, así que la imagen salía volteada en vertical. `SetViewport` y el viewport por defecto del render pass se voltean (`GX2SetViewport(x, y+h, w, -h, ...)`); el blit interno usa el viewport sin voltear. Hint `SDL_GPU_GX2_FLIP_VIEWPORT=0` devuelve el comportamiento anterior.
-- Evidencia: `examples/rgpu_check` (antes: cuadro rojo abajo-izquierda; después: arriba-izquierda), `examples/gpu_orient` (orientación y winding/culling según la especificación) y Snake en consola. Probado en Cemu y Snake en consola; **falta** ronda en consola con `gpu_orient` y `rgpu_check`, y comprobar `BasicTriangle`/`TexturedQuad` de SDL_gpu_examples.
+- Evidencia: `examples/rgpu_check` (antes: cuadro rojo abajo-izquierda; después: arriba-izquierda), `examples/gpu_orient` (orientación y winding/culling según la especificación) y Snake en consola. Probado en Cemu y en consola (22 dic 2026): Snake, `gpu_orient`, `rgpu_check` y `gpu_suite` con la corrección, todo correcto (confirmado por el usuario). **Falta** solo comprobar `BasicTriangle`/`TexturedQuad` de SDL_gpu_examples en Cemu.
 - No incluir en el PR: ejemplos, `tools/`, `docs/`. Se enlazan desde la descripción.
 
 ## PR B: renderer `gpu` de SDL en la Wii U — SIN PREPARAR (requisito de la 1.0.3)
