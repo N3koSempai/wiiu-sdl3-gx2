@@ -83,12 +83,19 @@ upside down. `SDL_GPU_GX2_FLIP_VIEWPORT=0` restores the old, unflipped layout (s
 In HLSL: `register(t0, space2)` for fragment textures, `register(b0, space3)` for fragment uniforms, and so on.
 Vertex outputs and fragment inputs must have matching `location`s. Use `#version 450` for GLSL.
 
+## Read-only storage buffers (`--storage`, experimental)
+
+With `--storage` the tool accepts `readonly` storage buffers in vertex and fragment shaders (scalar 32-bit aligned loads). It
+needs the CafeGLSL `wiiu` fork in `GLSLCOMPILER` (the rc1 release rejects them) and translates with GLSL 430. Writes and atomics
+are still rejected. The driver side (storage buffers/textures in SDL_gpu) is in the branch `gx2-storage-read` and has only been
+checked on hardware by the `examples/storage_read` app (Cemu cannot execute these buffer fetches).
+
 ## What is rejected (exit code 2)
 
 The tool stops with a plain message instead of producing a shader that would misbehave:
 
 - compute, geometry and tessellation shaders (by extension, or by content in SPIR-V);
-- **storage buffers** (SSBO) and storage images (`imageLoad` / `imageStore`, `RWTexture`);
+- **storage buffers** (SSBO) unless `--storage` is given (see below) and storage images (`imageLoad` / `imageStore`, `RWTexture`);
 - 64-bit types;
 - sample-rate shading, multiview, multiviewport;
 - cubemap arrays.

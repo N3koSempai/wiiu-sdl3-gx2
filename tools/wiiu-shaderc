@@ -17,6 +17,8 @@
 #   -e <name>         HLSL entry point (default: main)
 #   --gl              treat the GLSL inputs as OpenGL style (default: automatic from #version)
 #   --attrib name=N   with OpenGL style input: force the vertex attribute location of 'name'
+#   --storage         allow read-only storage buffers (readonly SSBO) in vertex/fragment shaders. Needs the CafeGLSL
+#                     'wiiu' fork in GLSLCOMPILER (rc1 does not accept them); the app binds them with SDL_gpu storage buffers
 #   --keep <dir>      keep the intermediate files (.spv, .glsl) in <dir>
 #   -q                quiet (errors only)
 #   -h                this help
@@ -27,8 +29,8 @@ GLSLC="${GLSLCOMPILER:-$ROOT/external/cafeglsl-release/linux/cafeglsl-1.0.0-rc1-
 SC="${SPIRVCROSS:-$(command -v spirv-cross || echo "$HOME/.local/opt/spirv-cross/usr/bin/spirv-cross")}"   # env var, then PATH
 GLSLANG="${GLSLANG:-glslangValidator}"
 
-VS=""; FS=""; OUT=""; ENTRY="main"; KEEP=""; QUIET=0; GL=auto; ATTRIBS=()
-usage() { sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; }
+VS=""; FS=""; OUT=""; ENTRY="main"; KEEP=""; QUIET=0; GL=auto; STORAGE=0; ATTRIBS=()
+usage() { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; }
 while [ $# -gt 0 ]; do
   case "$1" in
     -vs) VS="${2:-}"; shift 2;;
@@ -37,6 +39,7 @@ while [ $# -gt 0 ]; do
     -e)  ENTRY="${2:-}"; shift 2;;
     --keep) KEEP="${2:-}"; shift 2;;
     --gl) GL=yes; shift;;
+    --storage) STORAGE=1; shift;;
     --attrib) ATTRIBS+=(--attrib "${2:-}"); shift 2;;
     -q)  QUIET=1; shift;;
     -h|--help) usage; exit 0;;
@@ -84,8 +87,13 @@ check_supported() {
   grep -q "OpCapability SampleRateShading\|OpCapability MultiViewport\|OpCapability MultiView" "$dis" \
                                                     && bad+=$'\n    - sample-rate shading / multiviewport / multiview: not supported'
   # Storage buffers (SSBO): StorageBuffer (SPIR-V 1.3+) or Uniform with BufferBlock (older).
-  grep -Eq "OpVariable .* StorageBuffer" "$dis"   && bad+=$'\n    - storage buffers (SSBO): GX2 does not support them'
-  grep -Eq "OpDecorate .* BufferBlock" "$dis"       && bad+=$'\n    - storage buffers (SSBO, BufferBlock): GX2 does not support them'
+  if grep -Eq "OpVariable .* StorageBuffer|OpDecorate .* BufferBlock" "$dis"; then
+    if [ "$STORAGE" = 0 ]; then
+      bad+=$'\n    - storage buffers (SSBO): need --storage and the CafeGLSL wiiu fork (read-only only)'
+    elif ! grep -q "NonWritable" "$dis" || grep -Eq "OpAtomic" "$dis"; then
+      bad+=$'\n    - storage buffers must be readonly (no writes, no atomics): GX2 graphics shaders can only read them'
+    fi
+  fi
   grep -q "OpCapability Int64\b\|OpCapability Float64" "$dis" && bad+=$'\n    - 64-bit types (int64/double): GX2 does not support them'
   grep -Eq "OpTypeImage .* Cube 1 [01] " "$dis" && bad+=$'\n    - cubemap arrays: GX2 has no such dimension'
   if [ -n "$bad" ]; then
@@ -109,9 +117,10 @@ to_spv "$FS" frag "$TMP/f.spv"
 check_supported "$TMP/v.spv" vertex
 check_supported "$TMP/f.spv" fragment
 
-"$SC" "$TMP/v.spv" --version 330 --no-es --no-support-nonzero-baseinstance --flip-vert-y --fixup-clipspace --output "$TMP/v.glsl" 2>"$TMP/log" \
+GLV=330; [ "$STORAGE" = 1 ] && GLV=430
+"$SC" "$TMP/v.spv" --version $GLV --no-es --no-support-nonzero-baseinstance --flip-vert-y --fixup-clipspace --output "$TMP/v.glsl" 2>"$TMP/log" \
   || fail vertex "SPIRV-Cross could not translate the vertex shader:$(echo; sed 's/^/    /' "$TMP/log" | head -10)"
-"$SC" "$TMP/f.spv" --version 330 --no-es --no-support-nonzero-baseinstance --output "$TMP/f.glsl" 2>"$TMP/log" \
+"$SC" "$TMP/f.spv" --version $GLV --no-es --no-support-nonzero-baseinstance --output "$TMP/f.glsl" 2>"$TMP/log" \
   || fail fragment "SPIRV-Cross could not translate the fragment shader:$(echo; sed 's/^/    /' "$TMP/log" | head -10)"
 
 mkdir -p "$(dirname "$OUT")"
