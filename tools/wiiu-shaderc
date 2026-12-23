@@ -46,6 +46,11 @@ while [ $# -gt 0 ]; do
     *) echo "wiiu-shaderc: unknown option: $1 (use -h)" >&2; exit 1;;
   esac
 done
+if [ "$STORAGE" = 1 ] && [ -z "${GLSLCOMPILER:-}" ]; then
+  echo "wiiu-shaderc: --storage needs the CafeGLSL 'wiiu' fork; the default rc1 compiler rejects storage buffers." >&2
+  echo "  Build it with tools/build-cafeglsl-wiiu.sh and export GLSLCOMPILER (see docs/SHADERS.md)." >&2
+  exit 1
+fi
 [ -n "$VS" ] && [ -n "$FS" ] && [ -n "$OUT" ] || { echo "wiiu-shaderc: -vs, -fs or -o is missing (use -h)" >&2; exit 1; }
 for t in "$GLSLC" "$SC"; do [ -x "$t" ] || { echo "wiiu-shaderc: cannot find $t (see docs/SHADERS.md)" >&2; exit 1; }; done
 for t in "$GLSLANG" spirv-val spirv-dis; do command -v "$t" >/dev/null || { echo "wiiu-shaderc: the tool '$t' is not on the PATH" >&2; exit 1; }; done

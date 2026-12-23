@@ -83,13 +83,28 @@ upside down. `SDL_GPU_GX2_FLIP_VIEWPORT=0` restores the old, unflipped layout (s
 In HLSL: `register(t0, space2)` for fragment textures, `register(b0, space3)` for fragment uniforms, and so on.
 Vertex outputs and fragment inputs must have matching `location`s. Use `#version 450` for GLSL.
 
-## Read-only storage buffers (`--storage`, experimental)
+## Read-only storage buffers (`--storage`, needs the CafeGLSL `wiiu` fork)
 
-With `--storage` the tool accepts `readonly` storage buffers in vertex and fragment shaders (scalar 32-bit aligned loads). It
-needs the CafeGLSL `wiiu` fork in `GLSLCOMPILER` (the rc1 release rejects them) and translates with GLSL 430. Writes and atomics
-are still rejected. The driver side (storage buffers/textures in SDL_gpu) is in the branch `gx2-storage-read` and was
-verified on a real console: the 6 tests of `examples/storage_read` pass (vertex pull, fragment table, storage texture, table update,
-buffer readback, sampler + storage buffer). Cemu cannot execute these buffer fetches, so only the console validates them.
+**Whoever uses `wiiu-shaderc --storage` must compile with the CafeGLSL `wiiu` fork, not with the rc1 release.** The official rc1
+compiler rejects `readonly buffer` blocks; the fork (`lousyphreak/CafeGLSL`, branch `wiiu`) emits the native vertex fetch for them.
+Without `--storage` nothing changes: rc1 stays the default and still rejects storage buffers.
+
+```
+tools/build-cafeglsl-wiiu.sh                       # clones the fork at a pinned commit and builds glslcompiler
+export GLSLCOMPILER=$PWD/workspace/cafeglsl-wiiu/repo/build-host/cafecompiler/glslcompiler
+tools/wiiu-shaderc --storage -vs my.vert -fs my.frag -o my.gsh
+```
+
+- If `--storage` is used and `GLSLCOMPILER` is not set, the tool stops with a message pointing here.
+- Accepted: `readonly` storage buffers in vertex and fragment shaders, scalar aligned 32-bit loads, static binding. Rejected: writes,
+  atomics, runtime array length. A binding cannot be a texture and a buffer at the same time (they share the resource bank).
+- The tool translates with GLSL 430 in this mode (330 otherwise).
+- **Only needed to compile.** The driver and the console just load the resulting `.gsh`; an app that ships precompiled `.gsh` files
+  (like `examples/storage_read`, see its README) needs neither the fork nor `--storage`.
+- Read-only storage *textures* (`texelFetch`) do not need the fork: they are ordinary textures.
+- Status: the fork is a proof of concept by a single maintainer and is not in upstream CafeGLSL. The read-only path was verified on
+  a real console (6/6 tests of `examples/storage_read`). Cemu cannot execute these buffer fetches. The driver side (storage
+  buffers/textures in SDL_gpu) is in the branch `gx2-storage-read`.
 
 ## What is rejected (exit code 2)
 
