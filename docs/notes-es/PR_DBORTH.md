@@ -53,4 +53,4 @@ Rama local `gx2-wiiu-bundle` en el worktree del fork (sin push, sin PR), sobre `
 2. `6736623` shaders `.gsh` precompilados del renderer `gpu` + CMake (PR B, requisito 1.0.3).
 3. `540064d` storage buffers y texturas de solo lectura (verificado 6/6 en consola con `examples/storage_read`).
 
-Compila (`workspace/sdl_build_bundle`). Pendiente antes de abrir el PR: ronda en consola de snake con `SDL_RENDER_GPU=ON` (B no se ha probado en consola aún) y confirmación del usuario para el push.
+Compila (`workspace/sdl_build_bundle`). Los tres commits están probados en consola (el renderer `gpu` con Snake también). Pendiente solo la confirmación del usuario para el push y el PR.
