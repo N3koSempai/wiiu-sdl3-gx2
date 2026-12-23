@@ -95,7 +95,7 @@ Ver también `STORAGE_COMPUTE_REFERENCIA.md` (22 dic): GX2 **sí exporta** símb
 ### C-6. Compute nativo de Latte (investigación abierta, esfuerzo muy alto)
 - La GPU es de la familia R7xx, que en teoría tiene un stage de compute, pero GX2 no lo expone. Habría que enviar PM4 crudo y ensamblar ISA R600 a mano.
 - **Actualización (22 dic):** la guía ISA de la R700 confirma que el compute shader existe como tipo de programa y que tiene escritura general a memoria (`MEM_EXPORT`), LDS de 16 kB y grupos de hasta 1024 hilos ([R700] §2.1 pág. 2-2; §3.4.2 pág. 3-9; §2.6.2 págs. 2-15/2-16). **No** tiene atomics sobre memoria global ni barrera de grupo en hardware (llegan con Evergreen: [EG] novedades, pág. PDF 13) ni `MEM_RAT`. Detalle y referencias completas en `STORAGE_COMPUTE_REFERENCIA.md`, sección "Contraste con las guías ISA".
-- **Sigue abierto:** cómo se lanza un compute (PM4/dispatch) y si Cafe OS lo permite. Las guías ISA no lo cubren; habría que leer [REG] (*R6xx/R7xx 3D Register Reference Guide*, https://www.x.org/docs/AMD/old/R6xx_3D_Registers.pdf) y [ACC].
+- **Sigue abierto:** cómo se lanza un compute y si Cafe OS lo permite. Se leyeron también [REG] (*R6xx/R7xx 3D Register Reference Guide*, https://www.x.org/docs/AMD/old/R6xx_3D_Registers.pdf) y [ACC] (*R6xx/R7xx Acceleration*, §5.3.1 págs. 28-29): **ninguna documenta un dispatch** (solo hay registros de arranque para ES/FS/GS/PS/VS y solo paquetes de dibujo). Con la documentación pública de esta generación C-6 exigiría ingeniería inversa de `GX2DispatchCompute`. Detalle en `STORAGE_COMPUTE_REFERENCIA.md`.
 - No se sabe si Cafe OS lo permite. Proyecto aparte, sin garantías.
 
 ### Orden sugerido
