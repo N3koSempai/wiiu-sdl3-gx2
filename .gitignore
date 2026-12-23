@@ -15,3 +15,4 @@ shaders/out/
 private/
 # otras salidas de compilación
 **/build_*/
+!examples/snake/prebuilt/snake.wuhb
