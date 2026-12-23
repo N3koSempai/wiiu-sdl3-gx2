@@ -4,8 +4,8 @@ project(snake C)
 # Snake (SDL's public-domain demo) drawn through SDL's "gpu" render driver, i.e. through SDL_gpu and this project's GX2 backend.
 # Needs the SDL built by tools/enable-render-gpu.sh (workspace/sdl_build_rgpu). Logs go over UDP: tools/dev-run.sh.
 set(ROOT ${CMAKE_CURRENT_LIST_DIR}/../..)
-set(SDL_SRC ${ROOT}/external/SDL)
-set(SDL_BLD ${ROOT}/workspace/sdl_build_rgpu)
+set(SDL_SRC ${ROOT}/external/SDL CACHE PATH "SDL source tree")
+set(SDL_BLD ${ROOT}/workspace/sdl_build_rgpu CACHE PATH "SDL build tree (built with SDL_RENDER_GPU=ON)")
 
 add_executable(snake src/snake.c)
 target_include_directories(snake PRIVATE

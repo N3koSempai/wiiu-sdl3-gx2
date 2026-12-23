@@ -31,3 +31,14 @@ D-pad: steer. A: restart. HOME: quit. (Cemu: map a controller to the GamePad.)
 A yellow head with a green body moving, and four blue food squares, letterboxed 4:3. **Up on the D-pad moves the snake up on the
 screen.** If the picture is upside down, the SDL in use does not have the viewport fix (`SDL_GPU_GX2_FLIP_VIEWPORT`; see
 `examples/gpu_orient` and `examples/rgpu_check`). Verified: the console build on a real Wii U, the Cemu build in Cemu 2.6.
+
+## Prebuilt binary (for testing without compiling)
+
+`prebuilt/snake.wuhb` is the console variant, ready to copy to `wiiu/apps/` on the SD card. It is a test binary, rebuilt only when the
+driver changes, so check the version it was built from:
+
+- SDL: fork branch `gx2-wiiu-bundle` (viewport fix, GPU render driver shaders, read-only storage), `SDL_RENDER_GPU=ON`
+- SHA-256: `03faa5038f31162538acbf4c96cb4ad749304153f5a38a01733705a134f901c3`
+
+To build it yourself with that branch: `SDL_RENDER_GPU=ON SDL_SRC=<sdl tree> SDL_BUILD=workspace/sdl_build_bundle tools/build-sdl.sh`, then
+`tools/wiiu-cmake.sh -S examples/snake -B workspace/snake_b -DSDL_SRC=<sdl tree> -DSDL_BLD=$PWD/workspace/sdl_build_bundle`.
