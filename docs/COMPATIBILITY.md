@@ -23,7 +23,8 @@ The Aroma version was identified from its files: all 13 official modules on the 
 | Window, TV and GamePad output | ✔ (a window is on the TV by default; see the window-target note) |
 | SDL 2D renderer (`SDL_Renderer`) | ✔ |
 | SDL_gpu: textures, 3D, depth/stencil, instancing, render targets, mipmaps, blits | ✔ |
-| SDL_gpu: compute, storage buffers/textures, indirect draw | ✘ |
+| SDL_gpu: read-only storage buffers and textures (vertex and fragment) | ✔ (in the pull request to `dborth/SDL`; shaders that read a storage buffer need the CafeGLSL `wiiu` fork, see `docs/SHADERS.md`) |
+| SDL_gpu: compute, writable storage, indirect draw | ✘ |
 | SDL_gpu: MSAA | ○ (runs at 1×) |
 | Shaders | ◐ only precompiled `.gsh`, made with `wiiu-shaderc` |
 | Threads, mutexes, semaphores, timers | ✔ |
@@ -161,8 +162,7 @@ The driver reports these with a clear error (`SDL_gpu/GX2: not supported: …`) 
 
 | Feature | Why | Notes |
 |---|---|---|
-| Compute shaders and compute passes | GX2 exposes no compute | compute and storage features together affect 8 of the 35 public examples |
-| Storage buffers and storage textures (read or write) | GX2 has no equivalent; CafeGLSL cannot generate them | |
+| Writable storage buffers and storage textures in graphics shaders | the GPU writes memory only through export buffers (compute or stream-out); there is no write path from a normal draw | read-only storage works (see above) |
 | Indirect draws (`SDL_DrawGPUPrimitivesIndirect`, indexed) | GX2 has no indirect draw | |
 | Geometry and tessellation shaders | not supported by CafeGLSL / GX2 | `wiiu-shaderc` rejects them (exit code 2) |
 | Texture formats BC6H, BC7, ASTC | the GPU does not have them | BC1–BC5 work |
@@ -180,12 +180,11 @@ These are **ideas analysed on paper; none is built or tested on the console.** E
 | Item | What it would take | Unblocks | Effort |
 |---|---|---|---|
 | **MSAA** | Multisampled render targets and resolve in the driver | `TriangleMSAA` runs at 1× today | medium |
-| **Read-only storage buffer, emulated** (C-1) | Rewrite the SPIR-V so a read-only buffer becomes a float-texture fetch (or a uniform block, ≤ 64 KB); the driver copies the buffer into the texture | vertex "pulling", per-instance tables (`PullSpriteBatch`) | medium |
 | **Indirect draw read on the CPU** (C-2) | Read the argument buffer on the CPU and issue a normal draw | `DrawIndirect` when the CPU wrote the buffer | low |
 | **Compute as a fragment pass** (C-4) | Rewrite a one-thread-per-pixel kernel as a full-screen fragment shader writing to render targets | simple kernels (`BasicCompute`, `ComputeUniforms`, `ComputeSampler`) | medium-high |
 | **Compute on the CPU** (C-5) | Convert SPIR-V to C at build time and run it on the three cores | any compute, slowly | medium |
 | **Read/write storage in graphics** (C-3) | Needs stream-out or raw GPU command emission; no general translation | – | high, doubtful |
-| **Native Latte compute** (C-6) | The GPU family has a compute stage but GX2 does not expose it; would need raw command buffers and hand-assembled ISA | – | research project, no guarantee |
+| **Native compute and writable buffers** | The Cafe OS GX2 library exports compute and export-buffer entry points (`GX2DispatchCompute`, `GX2SetShaderExportBuffer`, …) that wut does not declare, and the CafeGLSL `wiiu` fork can compile compute shaders. Not tried in this project yet | `BasicCompute`, `ComputeUniforms`, `ComputeSampler`, `CopyAndReadback` | high; needs the fork and console verification |
 | **Fused uniform block** (P-2) | `wiiu-shaderc` merges vertex and fragment uniforms into one block | ~0.2 µs per draw | medium; only if a real game is CPU-bound |
 | **Reuse unchanged uniforms** (P-1) | Skip the copy when the data is the same as the last push | CPU time per draw | low |
 | **Check HLSL-made `.gsh` on screen** (S-1) | A console run comparing both conversion paths | confidence only | low (needs a console) |
@@ -229,7 +228,7 @@ warnings, 2 fail to start, none hang.** The 24 were judged correct by eye on the
 | BasicCompute, ComputeUniforms, ToneMapping, ComputeSampler, ComputeSpriteBatch | ✘ warnings | compute, storage textures |
 | DrawIndirect | ✘ warning | indirect draw |
 | CopyAndReadback | ✘ warning | storage buffers |
-| PullSpriteBatch | ✘ warning | storage buffer in the vertex shader (shader does not convert) |
+| PullSpriteBatch | ○ not run | read-only storage buffer in the vertex shader: the driver supports it, the shader must be rebuilt with `wiiu-shaderc --storage` (CafeGLSL `wiiu` fork) |
 | CompressedTextures | ◐ | BC1–BC5 correct; BC6H/BC7/ASTC do not exist on the GPU |
 | CustomSampling | ✘ fails to start | fragment shader uses storage textures |
 | TextureTypeTest | ✘ fails to start | needs a cubemap array |

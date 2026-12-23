@@ -53,4 +53,6 @@ Rama local `gx2-wiiu-bundle` en el worktree del fork (sin push, sin PR), sobre `
 2. `6736623` shaders `.gsh` precompilados del renderer `gpu` + CMake (PR B, requisito 1.0.3).
 3. `540064d` storage buffers y texturas de solo lectura (verificado 6/6 en consola con `examples/storage_read`).
 
-Compila (`workspace/sdl_build_bundle`). Los tres commits están probados en consola (el renderer `gpu` con Snake también). Pendiente solo la confirmación del usuario para el push y el PR.
+Compila (`workspace/sdl_build_bundle`). Los tres commits están probados en consola (el renderer `gpu` con Snake también, con el binario `examples/snake/prebuilt/snake.wuhb`).
+
+**Estado (22 dic): PR abierto por el usuario** hacia `dborth/SDL` (base `wut-port`, cabecera `N3koSempai:gx2-wiiu-bundle`), en espera de revisión. Cuando se acepte: subir `SDL_SHA` al nuevo commit de `wut-port`, `pkgver`/`_sdl_commit` en `packaging/wiiu-sdl3-gx2/PKGBUILD`, activar `SDL_RENDER_GPU` y sacar la versión nueva (1.0.3). Si dborth pide cambios, aplicarlos en `gx2-wiiu-bundle`.

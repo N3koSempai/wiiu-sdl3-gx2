@@ -13,7 +13,7 @@
 2. En `CMakeLists.txt`: `SDL_GPU_PRIVATE=1` solo para `SDL_shaders_gpu.c` en la Wii U, y `SDL_RENDER_GPU` por defecto en ON (o al menos activable sin parches).
 3. Decidir cómo se genera el header de forma reproducible para quien no tenga `wiiu-shaderc` (por ejemplo, dejar el header generado en el árbol, como `blit_gsh.h`).
 
-**Estado:** prototipo local en este repo (`tools/enable-render-gpu.sh`, compilación aparte en `workspace/sdl_build_rgpu`) y `examples/snake` (demo de SDL forzada al renderer `gpu`). **Antes de subir nada:** ronda en consola con `snake` (¿los shaders enlazan bien por separado? ¿el avanzado crea? ¿el botón A es el 0?), y anotar los fallos del backend que aparezcan. Cemu necesita `SDL_GPU_GX2_UBO_INVALIDATE=perpush`, que esta ruta no fija.
+**Estado final (22 dic):** hecho, probado en consola con Snake y subido en el PR a `dborth/SDL` (rama `gx2-wiiu-bundle`). Estado anterior: prototipo local en este repo (`tools/enable-render-gpu.sh`, compilación aparte en `workspace/sdl_build_rgpu`) y `examples/snake` (demo de SDL forzada al renderer `gpu`). **Antes de subir nada:** ronda en consola con `snake` (¿los shaders enlazan bien por separado? ¿el avanzado crea? ¿el botón A es el 0?), y anotar los fallos del backend que aparezcan. Cemu necesita `SDL_GPU_GX2_UBO_INVALIDATE=perpush`, que esta ruta no fija.
 
 ### Hallazgo de la primera ronda con `snake` (22 dic 2026): el backend voltea la imagen en vertical
 
@@ -68,9 +68,9 @@ Estado: funciona y pasa 10/10 pruebas; 16/17 pares de SDL_gpu_examples convierte
 
 ## Compute, storage buffers (SSBO) e indirect draw: opciones para después del MVP (19 dic 2026)
 Ver también `STORAGE_COMPUTE_REFERENCIA.md` (22 dic): GX2 **sí exporta** símbolos de compute y export buffer (faltan solo los headers de wut), así que la premisa de abajo está superada.
-Estado: el driver no los soporta; GX2 no expone compute ni SSBO. Los ejemplos afectados de SDL_gpu_examples dan AVISOS/FALLA (BasicCompute, ComputeUniforms, ToneMapping, CustomSampling, DrawIndirect, ComputeSampler, CopyAndReadback, PullSpriteBatch). La `wiiu-shaderc` los rechaza hoy con código 2. Esto es un análisis previo: **nada está probado en consola** y los esfuerzos son estimaciones.
+**Actualización (22 dic):** el SSBO de solo lectura en vertex/fragment ya está hecho de forma **nativa** (no emulado, C-1 queda descartado) y verificado 6/6 en consola; va en el PR a `dborth/SDL`. Compute, escritura de buffers e indirect siguen pendientes. Estado previo al 22 dic: el driver no los soportaba; se creía que GX2 no exponía compute ni SSBO. Los ejemplos afectados de SDL_gpu_examples dan AVISOS/FALLA (BasicCompute, ComputeUniforms, ToneMapping, CustomSampling, DrawIndirect, ComputeSampler, CopyAndReadback, PullSpriteBatch). La `wiiu-shaderc` los rechaza hoy con código 2. Esto es un análisis previo: **nada está probado en consola** y los esfuerzos son estimaciones.
 
-### C-1. SSBO de solo lectura emulado como textura o uniform block (prioridad alta, esfuerzo medio)
+### C-1. SSBO de solo lectura emulado como textura o uniform block (DESCARTADO: se hizo nativo, ver arriba)
 - Reescribir el SPIR-V: `buffer readonly` → `texelFetch` sobre una textura RGBA32F auxiliar (o uniform block, limitado a ~64 KB). El driver copia el contenido del buffer a la textura.
 - Desbloquea `PullSpriteBatch` y tablas de instancias en vértice o fragmento.
 - Riesgos: layout std430 frente a la textura, límites de tamaño de textura, coste de la copia por frame.
