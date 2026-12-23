@@ -78,3 +78,10 @@ pipeline falla al crearse ("GLSL parsing failed ... 'uf_blockVS' : undeclared id
 - Las lecturas de storage buffer en vertex/pixel **solo se pueden validar en la consola**.
 - En Cemu sí se prueban las storage textures de lectura (son texturas normales), la subida y el readback de buffers.
 - Usar el banco de uniforms (`0x80`+) permitiría probarlo en Cemu, pero es otro camino con otros límites de tamaño; no se hace sin decidirlo.
+
+## Verificación en consola (22/12/2026)
+
+La app `examples/storage_read` (6 pruebas autocomprobadas) pasó **6/6 en una Wii U real**: lectura de storage buffer en vertex y
+fragment shader, storage texture de solo lectura, actualización de la tabla, readback GPU→CPU y sampler + storage buffer a la vez.
+Esto confirma en hardware el camino nativo (descriptor `SET_RESOURCE` + `VFETCH`) y que un pipeline sin atributos de vértice funciona.
+Driver en la rama local `gx2-storage-read` del worktree SDL-storage (commit `5726f1c`), pendiente de decidir si se integra.

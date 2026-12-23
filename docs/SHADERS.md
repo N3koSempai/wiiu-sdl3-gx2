@@ -87,8 +87,9 @@ Vertex outputs and fragment inputs must have matching `location`s. Use `#version
 
 With `--storage` the tool accepts `readonly` storage buffers in vertex and fragment shaders (scalar 32-bit aligned loads). It
 needs the CafeGLSL `wiiu` fork in `GLSLCOMPILER` (the rc1 release rejects them) and translates with GLSL 430. Writes and atomics
-are still rejected. The driver side (storage buffers/textures in SDL_gpu) is in the branch `gx2-storage-read` and is not yet
-verified on hardware: the `examples/storage_read` app tests it (Cemu cannot execute these buffer fetches).
+are still rejected. The driver side (storage buffers/textures in SDL_gpu) is in the branch `gx2-storage-read` and was
+verified on a real console: the 6 tests of `examples/storage_read` pass (vertex pull, fragment table, storage texture, table update,
+buffer readback, sampler + storage buffer). Cemu cannot execute these buffer fetches, so only the console validates them.
 
 ## What is rejected (exit code 2)
 
