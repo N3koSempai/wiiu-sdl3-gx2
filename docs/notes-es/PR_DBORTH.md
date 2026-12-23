@@ -44,3 +44,13 @@ El responsable del proyecto hablará con dborth sobre incluir la herramienta. **
 
 
 (22 dic 2026) Documentación del PR A hecha en este repo: hint `SDL_GPU_GX2_FLIP_VIEWPORT` en `docs/COMPATIBILITY.md` y orientación en `docs/SHADERS.md`. Pendiente solo: pin `SDL_SHA`/PKGBUILD tras aceptarse el PR.
+
+## Rama combinada para el PR (22/12/2026)
+
+Rama local `gx2-wiiu-bundle` en el worktree del fork (sin push, sin PR), sobre `wut-port` (`851b170`), con tres commits independientes:
+
+1. `7a3a942` viewport volteado (PR A, probado en consola y Cemu).
+2. `6736623` shaders `.gsh` precompilados del renderer `gpu` + CMake (PR B, requisito 1.0.3).
+3. `540064d` storage buffers y texturas de solo lectura (verificado 6/6 en consola con `examples/storage_read`).
+
+Compila (`workspace/sdl_build_bundle`). Pendiente antes de abrir el PR: ronda en consola de snake con `SDL_RENDER_GPU=ON` (B no se ha probado en consola aún) y confirmación del usuario para el push.
