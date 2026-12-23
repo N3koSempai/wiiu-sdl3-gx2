@@ -114,6 +114,38 @@ Latte es una variante personalizada y no se sabe cuál chip exacto de la familia
 - [ACC] (rev. 1.0, 29 abr. 2009), §5.3.1 "Type-3 Packet Summary", págs. 28-29: los paquetes de dibujo son `DRAW_INDEX_IMMD_BE`, `INDEX_TYPE`, `DRAW_INDEX`, `DRAW_INDEX_AUTO`, `DRAW_INDEX_IMMD`, `NUM_INSTANCES` y `MPEG_INDEX`. **No hay ningún paquete de dispatch** (ni `DISPATCH_DIRECT` ni `DISPATCH_INDIRECT`). Lo más cercano a "indirecto" es `INDIRECT_BUFFER` (0x32), que es un salto a otro búfer de comandos y no un dibujo indirecto.
 - Conclusión: con la documentación pública de AMD de esta generación (ISA R700 + registros 3D + acceleration) **se sabe que el CS existe, pero no se sabe cómo lanzarlo**. Cualquier ruta nativa de compute en Latte requeriría ingeniería inversa de lo que hace `GX2DispatchCompute` (símbolo que existe en wut, ver arriba) o de lo que hacen otros controladores. Esto no se ha investigado y no lo afirmo.
 
+## Qué desbloquean (o confirman) las guías de registros (22/12/2026)
+
+Páginas = numeración impresa de [REG] (rev. 1.0, 26 ene. 2009). Todo es **a nivel de chip R6xx/R7xx**: no está probado en Latte ni en la consola, y el driver actual no lo usa salvo donde se indica.
+
+| Tema | Qué dice la guía | Fuente | Estado en el proyecto |
+|---|---|---|---|
+| **HDR interno** (render a float) | Formatos de render target: `COLOR_16_FLOAT`, `COLOR_16_16_FLOAT`, `COLOR_16_16_16_16_FLOAT`, `COLOR_32_FLOAT`, `COLOR_32_32_FLOAT`, `COLOR_32_32_32_32_FLOAT`, `COLOR_10_11_11_FLOAT`, `COLOR_11_11_10_FLOAT` | [REG] campo `FORMAT` de `CB_COLORn_INFO`, págs. 158-159 | `COMPATIBILITY.md` lista float de 16/32 bits de 1, 2 y 4 canales. **`R11G11B10_FLOAT` no se encontró en `src/`**: probablemente no expuesto. Sin escena de prueba HDR en `gpu_suite` |
+| Blending sobre float | `BLEND_FLOAT32` usa precisión de 32 bits; es **obligatorio** para componentes float de más de 16 bits. `BLEND_CLAMP` debe ser 0 con tipos float | [REG] `CB_COLORn_INFO`, pág. 161 | Sin probar |
+| **MSAA** | `MSAA_NUM_SAMPLES` admite 1, 2, 4 y 8 muestras; hay texturas `SQ_TEX_DIM_2D_MSAA` y `2D_ARRAY_MSAA` | [REG] pág. 38 (muestras), pág. 107 (dimensiones) | El driver corre a 1× (`COMPATIBILITY.md`). Falta localizar el *resolve* |
+| **Stream-out** | 4 buffers (`VGT_STRMOUT_BUFFER_BASE/SIZE/OFFSET_0..3`, `VGT_STRMOUT_VTX_STRIDE_0..3`) y registros para dibujar lo escrito (`VGT_STRMOUT_DRAW_OPAQUE_BUFFER_FILLED_SIZE`, `_OFFSET`, `_VERTEX_STRIDE`) | [REG] pág. 29 | GX2 ya exporta `GX2SetStreamOutBuffer` y `GX2DrawStreamOut` (ver arriba). Reabre C-3 (parcial) y una forma de dibujo cuyo conteo calcula la GPU |
+| **Queries de oclusión por hardware** | El evento `ZPASS_DONE` escribe los contadores ZPASS a memoria: "Used to support DX10 occlusion queries" | [REG] evento 21, pág. 8 | SDL_gpu no expone queries de oclusión: no aplica |
+| **Cubemap arrays: no** | Las dimensiones de textura son `1D`, `1D_ARRAY`, `2D`, `2D_ARRAY`, `2D_MSAA`, `2D_ARRAY_MSAA`, `3D`, `CUBEMAP`; no hay cubemap array | [REG] pág. 107 | Coincide con el límite documentado |
+| **Dibujo indirecto puro: no** | Paquetes de dibujo: `DRAW_INDEX_IMMD_BE`, `INDEX_TYPE`, `DRAW_INDEX`, `DRAW_INDEX_AUTO`, `DRAW_INDEX_IMMD`, `NUM_INSTANCES`, `MPEG_INDEX`; `INDIRECT_BUFFER` salta a otro búfer de comandos, no es un dibujo indirecto | [ACC] §5.3.1, págs. 28-29 | Coincide con el límite documentado |
+
+**Lo más rentable de probar primero:** el formato `R11G11B10_FLOAT` (4 bytes por píxel, la mitad que RGBA16F) y una escena de HDR interno en `gpu_suite`, en una sola ronda de consola.
+
+## Guía para otras sesiones: cómo buscar en las referencias
+
+Los PDF están en la carpeta privada `private/referencias/` (ignorada por git: no se publican). Si no están, hay que descargarlos a mano de las URL de la sección siguiente (x.org lleva un control antibots que impide descargarlos por línea de comandos).
+Método usado: `pdftotext -layout <archivo>.pdf <salida>.txt` y buscar con `grep -n`. Para la página impresa de [REG] y [ACC], buscar la línea `Proprietary <n>` del pie.
+
+| Pregunta | Dónde mirar |
+|---|---|
+| ¿Qué instrucciones tiene el shader / el ISA de las etapas? | [R700] (más fino para Latte); [R600] es la generación anterior; [EG] es la siguiente (para ver qué **no** tiene R7xx) |
+| ¿Qué registro configura X (formato de target, blending, MSAA, stream-out, arranque de shaders)? | [REG] — buscar por nombre de registro (`CB_COLOR0_INFO`, `VGT_STRMOUT_*`, `SQ_PGM_START_*`) |
+| ¿Qué paquetes PM4 existen? | [ACC] §5.3.1 (lista) y §5.3.x (formato de cada paquete) |
+| ¿Qué dimensiones/formatos de textura? | [REG] `SQ_TEX_DIM_*` (pág. 107) y campos de recursos de textura |
+| ¿Cómo se organiza la consola (memoria, GPU7/GX2)? | [COP] — solo divulgación, no usar como prueba |
+| Palabras que NO dan resultado y no hay que volver a buscar | `DISPATCH` (sin paquete ni registro), `SQ_PGM_START_CS` (no existe), `RAT`/`MEM_RAT` en R600/R700 (solo Evergreen) |
+
+**Caveat:** los términos como "compute" en [REG] son falsos positivos de la palabra "computed". Las guías describen familias R6xx/R7xx; Latte puede diferir.
+
 ## Referencias
 
 - **[R700]** AMD, *R700-Family Instruction Set Architecture*, rev. 1.0a (feb. 2011), © 2009 AMD. https://www.amd.com/system/files/TechDocs/R700-Family_Instruction_Set_Architecture.pdf (copia en x.org: https://www.x.org/docs/AMD/old/R700-Family_Instruction_Set_Architecture.pdf)

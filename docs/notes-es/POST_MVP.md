@@ -66,6 +66,18 @@ Estado: funciona y pasa 10/10 pruebas; 16/17 pares de SDL_gpu_examples convierte
 ### S-6. Bloque de uniforms único (P-2)
 - Es la misma mejora P-2 de arriba: la herramienta fusionaría los bloques de vértice y fragmento al convertir.
 
+## HDR: qué es posible y qué no (22 dic 2026)
+
+- **HDR de salida (swapchain HDR10 / extended linear): imposible.** La salida de vídeo de la consola es SDR. `COMPATIBILITY.md` ya lo declara así. No se ha encontrado ninguna fuente que diga que un juego de Wii U usara HDR de salida: la hoja de especificaciones de lanzamiento solo lista 720p/1080p/480p/480i por HDMI.
+- **HDR interno (render a float + tonemapping a SDR): posible a nivel de chip.** [REG] lista formatos de render target float (`COLOR_16_16_16_16_FLOAT`, `COLOR_32_32_32_32_FLOAT`, `COLOR_10_11_11_FLOAT`, `COLOR_11_11_10_FLOAT`; págs. 158-159) y blending float con `BLEND_FLOAT32` (pág. 161). Detalle y fuentes en `STORAGE_COMPUTE_REFERENCIA.md`, sección "Qué desbloquean las guías de registros".
+- **H-1 (pendiente):** escena de HDR interno en `gpu_suite` (target RGBA16F con valores mayores que 1,0 + tonemap a la swapchain) y ronda en consola. Estimación sin medir: medio día.
+- **H-2 (pendiente, prueba junto con H-1):** comprobar si el driver acepta `R11G11B10_FLOAT` como render target (4 B/píxel, la mitad que RGBA16F; un target de 1280×720 sería ~3,5 MiB frente a ~7 MiB). En `src/` no se encontró ese formato.
+- **H-3 (relacionado):** el ejemplo `ToneMapping` de SDL_gpu_examples falla hoy porque usa compute; reescrito como pasada de fragment (C-4) serviría de prueba.
+- **Sobre los juegos de Wii U:** [COP] dice, sin citar ningún juego, que las muestras de 128 bits por píxel permiten "HDR colour quality" y que el HDR "se usará a fondo". Es una opinión divulgativa. Que *Mario Kart 8* o *Super Mario 3D World* usen HDR interno es plausible pero **no está documentado**: no afirmarlo.
+
+## MSAA (22 dic 2026)
+- [REG] confirma 1, 2, 4 y 8 muestras (`MSAA_NUM_SAMPLES`, pág. 38) y texturas multimuestra (`SQ_TEX_DIM_2D_MSAA`, `2D_ARRAY_MSAA`, pág. 107). El driver corre hoy a 1× (`TriangleMSAA`). Pendiente: localizar en las guías cómo se resuelve (resolve) el color multimuestra y comprobar si GX2 lo hace (`GX2ResolveAAColorBuffer`, no comprobado aquí).
+
 ## Compute, storage buffers (SSBO) e indirect draw: opciones para después del MVP (19 dic 2026)
 Ver también `STORAGE_COMPUTE_REFERENCIA.md` (22 dic): GX2 **sí exporta** símbolos de compute y export buffer (faltan solo los headers de wut), así que la premisa de abajo está superada.
 **Actualización (22 dic):** el SSBO de solo lectura en vertex/fragment ya está hecho de forma **nativa** (no emulado, C-1 queda descartado) y verificado 6/6 en consola; va en el PR a `dborth/SDL`. Compute, escritura de buffers e indirect siguen pendientes. Estado previo al 22 dic: el driver no los soportaba; se creía que GX2 no exponía compute ni SSBO. Los ejemplos afectados de SDL_gpu_examples dan AVISOS/FALLA (BasicCompute, ComputeUniforms, ToneMapping, CustomSampling, DrawIndirect, ComputeSampler, CopyAndReadback, PullSpriteBatch). La `wiiu-shaderc` los rechaza hoy con código 2. Esto es un análisis previo: **nada está probado en consola** y los esfuerzos son estimaciones.
@@ -81,7 +93,7 @@ Ver también `STORAGE_COMPUTE_REFERENCIA.md` (22 dic): GX2 **sí exporta** símb
 
 ### C-3. SSBO de lectura/escritura en gráficos (esfuerzo alto, dudoso)
 - El hardware tiene export de memoria, pero GX2 no lo expone y CafeGLSL no lo genera. Requeriría emitir ISA Latte o PM4 propios.
-- Alternativa parcial: stream-out de GX2 (escritura desde el vértice). Sirve para casos concretos (p. ej. partículas), reescritos a mano; no es una traducción general.
+- Alternativa parcial: stream-out de GX2 (escritura desde el vértice). [REG] (pág. 29) documenta 4 buffers de stream-out y registros `VGT_STRMOUT_DRAW_OPAQUE_*` para dibujar lo ya escrito; es la ruta realista para este caso, no probada. Sirve para casos concretos (p. ej. partículas), reescritos a mano; no es una traducción general.
 
 ### C-4. Compute como pasada de fragment, GPGPU clásico (prioridad media, esfuerzo medio-alto)
 - Reescribir el SPIR-V: `GlobalInvocationID` sale de `gl_FragCoord`; las storage textures de escritura pasan a render targets/MRT.
