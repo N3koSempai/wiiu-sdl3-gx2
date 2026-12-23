@@ -16,7 +16,7 @@ Cemu 1.12.1 añadió `GX2SetComputeShader`/`GX2DispatchCompute` (changelog), lo 
   README avisa de que compilar offline no valida la ejecución. Es un PoC; upstream (Exzap/CafeGLSL) no tiene compute.
 - Nuestra copia local (`external/CafeGLSL`, rc1, `ccf6e1d`) **no trae nada de esto**; adoptarlo implica cambiar la decisión D-14.
 - AMD R700 ISA (documento público). Latte es una R7xx muy personalizada: puede no coincidir al 100 %.
-- Mi conocimiento, sin verificar aquí: la R700 no tiene UAV/RAT (llegó con Evergreen), por eso escribir memoria pasa por `MEM_EXPORT`.
+- Que la R700 no tiene RAT (llegó con Evergreen) y que escribir memoria pasa por `MEM_EXPORT`: **verificado contra las guías ISA, ver la sección "Contraste con las guías ISA"** (refs [R700], [EG]).
 
 ## Glosario mínimo
 - **Storage buffer:** bloque de memoria que el shader lee (y a veces escribe) como una tabla grande; más flexible que un uniform.
@@ -85,3 +85,37 @@ La app `examples/storage_read` (6 pruebas autocomprobadas) pasó **6/6 en una Wi
 fragment shader, storage texture de solo lectura, actualización de la tabla, readback GPU→CPU y sampler + storage buffer a la vez.
 Esto confirma en hardware el camino nativo (descriptor `SET_RESOURCE` + `VFETCH`) y que un pipeline sin atributos de vértice funciona.
 Driver en la rama local `gx2-storage-read` del worktree SDL-storage (commit `5726f1c`), pendiente de decidir si se integra.
+
+## Contraste con las guías ISA de AMD (22/12/2026)
+
+Se leyeron tres guías públicas de AMD. Citas con sección y página **impresa** del documento (salvo donde se indica "pág. PDF"). Son referencias de la familia R7xx;
+Latte es una variante personalizada y no se sabe cuál chip exacto de la familia es, así que lo que sigue vale para "R7xx en general", no está probado en Latte.
+
+| Afirmación | Fuente |
+|---|---|
+| El compute shader (CS) existe como tipo de programa de la R700: "A generic program that uses its thread ID as an index to perform gather reads, arithmetic computation, and scatter writes" | [R700] §2.1 Program Types, pág. 2-2 |
+| Escritura general a memoria desde un shader: "The R770 family supports a general memory export in which shader threads can write to arbitrary addresses". Sin sincronización ni orden entre hilos; hace falta un flush antes de leer lo que escribió otro hilo; solo buffer lineal (sin tiling) | [R700] §3.4.2 Memory Writes, pág. 3-9 (instrucción `MEM_EXPORT`) |
+| Lectura y escritura generales: "The R700 family supports a general memory export (read and write) ..." | [R700] §3.4.3 Memory Reads, pág. 3-10 |
+| LDS de 16 kB por SIMD; grupos de 1 a 1024 hilos; la lectura se calcula en el kernel, la escritura se fija al compilar | [R700] §2.6.2 Local Data Share, págs. 2-15 y 2-16 |
+| Atomics en R700 limitados: solo reducción atómica por registros de cláusula y escrituras de LDS dentro de una cláusula ininterrumpible. No hay atomics sobre memoria global | [R700] §2.6 (págs. 2-14 a 2-16) |
+| La palabra `RAT` y las instrucciones `MEM_RAT*` **no aparecen** en R600 ni en R700; sí en Evergreen (`MEM_RAT`, `MEM_RAT_CACHELESS`, `MEM_RAT_COMBINED_CACHELESS`) | [R600], [R700] (búsqueda de texto sin resultados); [EG] instrucciones CF (pág. PDF 145) |
+| La sincronización de grupo en hardware para compute es nueva en Evergreen: "Added work-group synchronization in hardware for compute shaders (CS)" | [EG] lista de novedades, pág. PDF 13 |
+| LDS de 32 kB con 32 unidades de atomics enteros en Evergreen (en R700 son 16 kB y sin esas unidades) | [EG] §2, pág. 2-20 |
+| `GDS` (memoria global compartida): 0 apariciones en R700, 85 en Evergreen | [R700], [EG] (búsqueda de texto) |
+| En R600 "compute shader" solo aparece en el glosario | [R600] glosario (pág. PDF 343) |
+
+**Consecuencias para las tablas de arriba:**
+- Las filas "Escribir buffers" por `MEM_EXPORT` y "Memoria compartida" (16 KiB) tienen respaldo en [R700]: la afirmación de que el chip lo permite es coherente con la documentación de AMD. Sigue sin estar probado en Latte ni en Cafe OS.
+- Las filas **Atomics** y **Barreras**: [R700] no ofrece atomics sobre memoria global ni sincronización de grupo en hardware (eso llega con Evergreen). Se mantiene "No demostrado"; en R7xx la barrera solo se puede lograr con la restricción de grupo de 64 hilos que ya anota CafeGLSL.
+- **Storage texture de escritura** y **buffers de escritura** desde un compute nativo irían por `MEM_EXPORT` (scatter) y no por RAT. No hay "UAV" en esta generación.
+
+**Hueco que estas guías NO cubren:** cómo se **lanza** un compute (los paquetes PM4 y registros de dispatch) y si Cafe OS lo permite. Las tres guías ISA describen el código de shader, no el procesador de comandos: la búsqueda de "DISPATCH" no da resultados útiles en ninguna. Eso está en la guía de registros 3D de R6xx/R7xx ([REG]), pendiente de leer.
+
+## Referencias
+
+- **[R700]** AMD, *R700-Family Instruction Set Architecture*, rev. 1.0a (feb. 2011), © 2009 AMD. https://www.amd.com/system/files/TechDocs/R700-Family_Instruction_Set_Architecture.pdf (copia en x.org: https://www.x.org/docs/AMD/old/R700-Family_Instruction_Set_Architecture.pdf)
+- **[R600]** AMD, *R600 Instruction Set Architecture*. https://www.amd.com/content/dam/amd/en/documents/radeon-tech-docs/instruction-set-architectures/R600_Instruction_Set_Architecture.pdf
+- **[EG]** AMD, *Evergreen Family Instruction Set Architecture*. https://www.amd.com/content/dam/amd/en/documents/radeon-tech-docs/instruction-set-architectures/AMD_Evergreen-Family_Instruction_Set_Architecture.pdf
+- **[REG]** AMD, *Radeon R6xx/R7xx 3D Register Reference Guide*, rev. 1.0 (26 ene. 2009). https://www.x.org/docs/AMD/old/R6xx_3D_Registers.pdf (pendiente de leer; contiene los registros y paquetes del procesador de comandos)
+- **[ACC]** AMD, *Radeon R6xx/R7xx Acceleration*, 29 abr. 2009 (programación del motor 3D). https://www.x.org/docs/AMD/old/R6xx_R7xx_3D.pdf (pendiente de leer)
+- **[COP]** R. Copetti, *Wii U Architecture: A Practical Analysis*. https://www.copetti.org/writings/consoles/wiiu . Sección de la GPU: dice que la GPU7 es de la familia R700 (según fail0verflow), que GX2 está basada en OpenGL 3.3 y que lista "Compute Shaders" entre las operaciones disponibles. Es una fuente divulgativa: no cita ningún juego ni prueba, y llama "estandarización" de compute a algo que OpenGL 3.3 no incluye (compute entró en 4.3). **No usar como evidencia de que el compute funcione en la consola.**
