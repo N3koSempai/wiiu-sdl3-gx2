@@ -6,7 +6,12 @@
  *   C3a HOME menu INSIDE a render pass, render target in MEM2 (only the GPU state is at stake)
  *   C3b the same with the render target where the driver puts it by default (MEM1 is lost with the foreground)
  *
- * C3 can hang the GPU. Every step is appended to sd:/storage_fg.txt before it runs.
+ *   C4  HOME inside a render pass that draws to the screen (swapchain): checked by eye, take a photo
+ *
+ * With the driver's own context state: C3a 8/8, C3b 0/8 (what was drawn before HOME lived in MEM1), C4 only the
+ * lower block of bars.
+ *
+ * C3 and C4 can hang the GPU. Every step is appended to sd:/storage_fg.txt before it runs.
  * Keys: A/B/X/Y continue, + runs a dangerous case, - skips it.
  */
 #include <SDL3/SDL.h>
@@ -230,6 +235,7 @@ static SDL_GPUTexture *g_screen;       /* text layer, 320x180 */
 static SDL_Surface *g_text;
 static SDL_Renderer *g_soft;
 static char g_result[NCASE][40];
+static char g_c4[40] = "C4 screen pass          -";
 static SDL_GPUTexture *g_panel[NCASE];
 static const char *k_case[NCASE] = {"C1 clear+draw", "C2 HOME between passes", "C3a HOME in pass MEM2", "C3b HOME in pass MEM1"};
 
@@ -254,6 +260,7 @@ static void show(const char *l1, const char *l2, const char *l3)
     for (int i = 0; i < NCASE; i++) {
         SDL_RenderDebugTextFormat(g_soft, 8, 24.0f + 12.0f * i, "%-23s %s", k_case[i], g_result[i]);
     }
+    SDL_RenderDebugText(g_soft, 8, 24.0f + 12.0f * NCASE, g_c4);
     SDL_RenderDebugText(g_soft, 8, 144, l1);
     SDL_RenderDebugText(g_soft, 8, 156, l2);
     SDL_RenderDebugText(g_soft, 8, 168, l3);
@@ -376,7 +383,7 @@ static int bars_ok(const Uint8 *img, int y)
     return ok;
 }
 
-static void verdict(int i, SDL_GPUTexture *rt)
+static void verdict(int i, SDL_GPUTexture *rt, int want_top)
 {
     Uint8 *img = download_rt(rt);
     g_panel[i] = rt;
@@ -384,7 +391,7 @@ static void verdict(int i, SDL_GPUTexture *rt)
         SDL_strlcpy(g_result[i], "NOT CHECKED", sizeof(g_result[i]));
     } else {
         const int top = bars_ok(img, RT_H / 4), bottom = bars_ok(img, 3 * RT_H / 4);
-        SDL_snprintf(g_result[i], sizeof(g_result[i]), "%s %d/%d", top == 8 && bottom == 8 ? "PASS" : "FAIL", top, bottom);
+        SDL_snprintf(g_result[i], sizeof(g_result[i]), "%s %d/%d", top == want_top && bottom == 8 ? "PASS" : "FAIL", top, bottom);
         SDL_free(img);
     }
     say("%s: %s (bars ok top/bottom)", k_case[i], g_result[i]);
@@ -409,7 +416,7 @@ static void draw_whole(int i)
     draw_half(rp, 1);
     SDL_EndGPURenderPass(rp);
     wait_fence(cb);
-    verdict(i, rt);
+    verdict(i, rt, 8);
 }
 
 /* Opens a pass, draws the top half, waits for a HOME round trip while the pass is open, draws the bottom half. */
@@ -439,10 +446,64 @@ static void case_in_pass(int i, const char *memory)
     wait_fence(cb);
     say("%s: GPU finished", k_case[i]);
     if (went) {
-        verdict(i, rt);
+        verdict(i, rt, i == 3 ? 0 : 8);   /* C3b: the top half went away with MEM1 */
     } else {
         SDL_strlcpy(g_result[i], "NOT RUN (no HOME)", sizeof(g_result[i]));
     }
+}
+
+/* C4: the pass targets the swapchain. Two blocks of bars at the top left: one before HOME, one after. */
+static void case_swapchain(void)
+{
+    for (int f = 0; f < 3; f++) {
+        show("NOW: press HOME, then close the", "HOME menu (do NOT close the app).", "Times out in 30 s.");
+    }
+    say("C4: pass on the screen open, waiting for HOME");
+    SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(g_dev);
+    SDL_GPUTexture *sw = NULL;
+    Uint32 w = 0, h = 0;
+    if (!SDL_WaitAndAcquireGPUSwapchainTexture(cb, g_win, &sw, &w, &h) || !sw) {
+        SDL_CancelGPUCommandBuffer(cb);
+        say("C4: no swapchain texture");
+        return;
+    }
+    SDL_GPUColorTargetInfo ct;
+    SDL_zero(ct);
+    ct.texture = sw;
+    ct.clear_color = (SDL_FColor){0.25f, 0.25f, 0.25f, 1};
+    ct.load_op = SDL_GPU_LOADOP_CLEAR;
+    ct.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPURenderPass *rp = SDL_BeginGPURenderPass(cb, &ct, 1, NULL);
+    SDL_BindGPUGraphicsPipeline(rp, g_pipe);
+    SDL_BindGPUFragmentStorageBuffers(rp, 0, &g_table, 1);
+    SDL_Rect r = {0, 0, 128, 128};
+    SDL_SetGPUScissor(rp, &r);
+    SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0);
+    const int before = g_returns;
+    const Uint64 limit = SDL_GetTicks() + 30000;
+    while (g_returns == before && !g_quit && SDL_GetTicks() < limit) {
+        SDL_PumpEvents();
+        SDL_Delay(16);
+    }
+    say("C4: %s, drawing the lower block", g_returns != before ? "back in the foreground" : "no HOME round trip");
+    r.y = 160;
+    SDL_SetGPUScissor(rp, &r);
+    SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0);
+    SDL_EndGPURenderPass(rp);
+    say("C4: submitting");
+    wait_fence(cb);
+    say("C4: GPU finished, the frame is on screen (take a photo)");
+    /* keep that frame on screen: nothing else is presented until a key */
+    SDL_FlushEvent(SDL_EVENT_GAMEPAD_BUTTON_DOWN);
+    bool key = false;
+    while (!key && !g_quit) {
+        SDL_Event e;
+        while (SDL_PollEvent(&e)) {
+            key |= e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button <= SDL_GAMEPAD_BUTTON_NORTH;
+        }
+        SDL_Delay(16);
+    }
+    SDL_strlcpy(g_c4, "C4 screen pass: see photo", sizeof(g_c4));
 }
 
 int main(int argc, char **argv)
@@ -502,6 +563,11 @@ int main(int argc, char **argv)
             continue;
         }
         case_in_pass(i, i == 2 ? "mem2" : "auto");
+    }
+
+    if (!g_quit && wait_key("C4 CAN HANG THE CONSOLE. After HOME,", "PHOTO the screen, then press A.",
+                            "+ run it     - skip it", true) == KEY_RUN) {
+        case_swapchain();
     }
 
     while (!g_quit) {
