@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 n3kosempai
+# SPDX-License-Identifier: Zlib
 """gl2sdlgpu: turns an OpenGL / OpenGL ES GLSL vertex+fragment pair into the GLSL 450 form SDL_gpu expects (used by wiiu-shaderc --gl).
 
 Accepted: #version 100 / 110 / 120 (attribute, varying, gl_FragColor, texture2D) and 130..330 (in / out). Loose uniforms are the
@@ -165,7 +167,7 @@ def main(argv):
     for path, stage in ((args[0], "vertex"), (args[1], "fragment")):
         if re.search(r"\bgl_FragCoord\b", strip_comments(open(path).read())):
             sys.stderr.write("gl2sdlgpu: warning: the %s shader reads gl_FragCoord. In SDL_gpu its origin is the TOP-left corner "
-                             "(OpenGL: bottom-left): remove any 'height - y' / '1.0 - uv.y' flip made for OpenGL (docs/SHADERS.md)\n" % stage)
+                             "(OpenGL: bottom-left): remove any 'height - y' / '1.0 - uv.y' flip made for OpenGL\n" % stage)
     if not quiet:
         e = sys.stderr.write
         e("gl2sdlgpu: layout the application must follow\n")

@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
-# Compila el fork 'wiiu' de CafeGLSL (lousyphreak/CafeGLSL), necesario para `wiiu-shaderc --storage`.
-# El release oficial rc1 NO acepta storage buffers. Version fijada: commit $COMMIT (probada en consola, ver docs/SHADERS.md).
-# Si faltan flex/bison/meson>=1.4 y hay podman o docker, compila dentro de un contenedor Ubuntu 24.04 (sin tocar el sistema).
-# Resultado: workspace/cafeglsl-wiiu/repo/build-host/cafecompiler/glslcompiler
+# Copyright (c) 2026 n3kosempai
+# SPDX-License-Identifier: Zlib
+#
+# Builds the 'wiiu' branch of CafeGLSL (lousyphreak/CafeGLSL), needed by `wiiu-shaderc --storage`: the official rc1 release
+# does not accept storage buffers. The commit is pinned (the one tested on a console).
+# Without flex/bison/meson>=1.4, it builds inside an Ubuntu 24.04 container with podman or docker (the system is not touched).
+# The sources go to $CAFEGLSL_DIR (default: ./workspace/cafeglsl-wiiu); the result is
+# $CAFEGLSL_DIR/repo/build-host/cafecompiler/glslcompiler
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+HERE="$(cd "$(dirname "$0")" && pwd)"
 COMMIT="dcb241d15940a0a5019db89c26edde2cb71ac577"
-DIR="$ROOT/workspace/cafeglsl-wiiu"
+DIR="${CAFEGLSL_DIR:-$PWD/workspace/cafeglsl-wiiu}"
 mkdir -p "$DIR"
+DIR="$(cd "$DIR" && pwd)"
 [ -d "$DIR/repo/.git" ] || git clone --branch wiiu https://github.com/lousyphreak/CafeGLSL.git "$DIR/repo"
 git -C "$DIR/repo" fetch -q origin wiiu 2>/dev/null || true
 git -C "$DIR/repo" checkout -q "$COMMIT"
@@ -30,6 +35,6 @@ else
     ninja -j8 -C build-host cafecompiler/libcafeglsl.a cafecompiler/glslcompiler'
 fi
 echo
-echo "OK. Usalo asi:"
+echo "OK. Use it like this:"
 echo "  export GLSLCOMPILER=$DIR/repo/build-host/cafecompiler/glslcompiler"
-echo "  tools/wiiu-shaderc --storage -vs <vert> -fs <frag> -o <out.gsh>"
+echo "  $HERE/wiiu-shaderc --storage -vs <vert> -fs <frag> -o <out.gsh>"
