@@ -2,11 +2,11 @@
 # Builds the Snake example in its two variants (see examples/snake/README.md):
 #   workspace/snake/snake.wuhb        for a real Wii U
 #   workspace/snake/snake-cemu.wuhb   for Cemu (sets SDL_GPU_GX2_UBO_INVALIDATE=perpush, which Cemu needs)
-# Snake draws through SDL's "gpu" render driver, so it needs the SDL built by tools/enable-render-gpu.sh; that is run here if missing.
+# Snake draws through SDL's "gpu" render driver, so it needs the SDL built by tools/build-sdl.sh; that is run here if missing.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . "$(dirname "${BASH_SOURCE[0]}")/wiiu-env.sh"
-[ -f workspace/sdl_build_rgpu/libSDL3.a ] || tools/enable-render-gpu.sh
+[ -f workspace/sdl_build/libSDL3.a ] || tools/build-sdl.sh
 mkdir -p workspace/snake
 for variant in console cemu; do
   flag=OFF; out=snake.wuhb

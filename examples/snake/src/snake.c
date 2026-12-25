@@ -6,7 +6,7 @@
  *
  * Wii U test build of SDL's examples/demo/01-snake (public domain). Changes from the original:
  *   - forces SDL's "gpu" render driver, so every SDL_Renderer call goes through SDL_gpu and OUR GX2 backend (needs the SDL
- *     built by tools/enable-render-gpu.sh), and checks that is what was really selected;
+ *     built by tools/build-sdl.sh), and checks that is what was really selected;
  *   - GamePad: the A button restarts and the HOME menu quits (the original used keys); logs go over UDP (port 4405);
  *   - the window is shown on the TV and on the GamePad;
  *   - the packed cell matrix is read as little-endian (the original broke on the big-endian Wii U CPU).

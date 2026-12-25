@@ -1,4 +1,4 @@
-/* tri_color.gsh from tools/enable-render-gpu.sh (SDL's tri_color.vert + color.frag, zlib). Vertex: float2 pos (loc 0), float4 color (loc 1), mat4 mvp (vertex uniform 0); fragment: float color_scale (fragment uniform 0). */
+/* tri_color.gsh from the shaders of SDL's "gpu" render driver (SDL's tri_color.vert + color.frag, zlib). Vertex: float2 pos (loc 0), float4 color (loc 1), mat4 mvp (vertex uniform 0); fragment: float color_scale (fragment uniform 0). */
 static const unsigned char tri_color_gsh[] = {
   0x47, 0x66, 0x78, 0x32, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x07,
   0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00,
