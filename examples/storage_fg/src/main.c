@@ -11,7 +11,10 @@
  * With the driver's own context state: C3a 8/8, C3b 0/8 (what was drawn before HOME lived in MEM1), C4 only the
  * lower block of bars.
  *
- * C3 and C4 can hang the GPU. Every step is appended to sd:/storage_fg.txt before it runs.
+ *   C5  like C3a with a VERTEX storage buffer (vertex pulling): 2/2
+ *   C6  a declared storage slot left unbound reads zeros (black bars), not the buffer of an earlier pass: runs by itself
+ *
+ * C3, C4 and C5 can hang the GPU. Every step is appended to sd:/storage_fg.txt before it runs.
  * Keys: A/B/X/Y continue, + runs a dangerous case, - skips it.
  */
 #include <SDL3/SDL.h>
@@ -21,6 +24,7 @@
 #include <string.h>
 
 #include "bars_gsh.h"
+#include "pull_gsh.h"
 
 #define RT_W 128
 #define RT_H 128
@@ -236,6 +240,8 @@ static SDL_Surface *g_text;
 static SDL_Renderer *g_soft;
 static char g_result[NCASE][40];
 static char g_c4[40] = "C4 screen pass          -";
+static char g_c5[40] = "C5 vertex buf HOME      -";
+static char g_c6[40] = "C6 unbound slot         -";
 static SDL_GPUTexture *g_panel[NCASE];
 static const char *k_case[NCASE] = {"C1 clear+draw", "C2 HOME between passes", "C3a HOME in pass MEM2", "C3b HOME in pass MEM1"};
 
@@ -261,6 +267,8 @@ static void show(const char *l1, const char *l2, const char *l3)
         SDL_RenderDebugTextFormat(g_soft, 8, 24.0f + 12.0f * i, "%-23s %s", k_case[i], g_result[i]);
     }
     SDL_RenderDebugText(g_soft, 8, 24.0f + 12.0f * NCASE, g_c4);
+    SDL_RenderDebugText(g_soft, 8, 36.0f + 12.0f * NCASE, g_c5);
+    SDL_RenderDebugText(g_soft, 8, 48.0f + 12.0f * NCASE, g_c6);
     SDL_RenderDebugText(g_soft, 8, 144, l1);
     SDL_RenderDebugText(g_soft, 8, 156, l2);
     SDL_RenderDebugText(g_soft, 8, 168, l3);
@@ -310,9 +318,9 @@ static void show(const char *l1, const char *l2, const char *l3)
             bi.source.w = RT_W;
             bi.source.h = RT_H;
             bi.destination.x = w * (40 + 220 * i) / 1280;
-            bi.destination.y = h * 390 / 720;
-            bi.destination.w = w * 160 / 1280;
-            bi.destination.h = h * 160 / 720;
+            bi.destination.y = h * 430 / 720;
+            bi.destination.w = w * 130 / 1280;
+            bi.destination.h = h * 130 / 720;
             bi.load_op = SDL_GPU_LOADOP_LOAD;
             SDL_BlitGPUTexture(cb, &bi);
         }
@@ -506,6 +514,88 @@ static void case_swapchain(void)
     SDL_strlcpy(g_c4, "C4 screen pass: see photo", sizeof(g_c4));
 }
 
+/* C5: positions of a full-screen triangle pulled from a vertex storage buffer; HOME between the two halves. */
+static void case_vertex(void)
+{
+    static const float tri[6] = {-1, -1, 3, -1, -1, 3};
+    SDL_GPUBuffer *pos = mk_buffer(SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ, tri, sizeof(tri));
+    SDL_GPUShader *vs = mk_shader(pull_gsh, pull_gsh_len, SDL_GPU_SHADERSTAGE_VERTEX, 0, 0, 1);
+    SDL_GPUShader *fs = mk_shader(pull_gsh, pull_gsh_len, SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 0, 0);
+    SDL_GPUGraphicsPipeline *p = mk_pipe(vs, fs);
+    SDL_GPUTexture *rt = mk_rt_in("mem2");
+    for (int f = 0; f < 3; f++) {
+        show("NOW: press HOME, then close the", "HOME menu (do NOT close the app).", "Times out in 30 s.");
+    }
+    say("C5: pass open, waiting for HOME");
+    SDL_GPUColorTargetInfo ct;
+    SDL_zero(ct);
+    ct.texture = rt;
+    ct.clear_color = (SDL_FColor){0.25f, 0.25f, 0.25f, 1};
+    ct.load_op = SDL_GPU_LOADOP_CLEAR;
+    ct.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(g_dev);
+    SDL_GPURenderPass *rp = SDL_BeginGPURenderPass(cb, &ct, 1, NULL);
+    SDL_BindGPUGraphicsPipeline(rp, p);
+    SDL_BindGPUVertexStorageBuffers(rp, 0, &pos, 1);
+    draw_half(rp, 0);
+    const int before = g_returns;
+    const Uint64 limit = SDL_GetTicks() + 30000;
+    while (g_returns == before && !g_quit && SDL_GetTicks() < limit) {
+        SDL_PumpEvents();
+        SDL_Delay(16);
+    }
+    const bool went = g_returns != before;
+    say("C5: %s, drawing the bottom half", went ? "back in the foreground" : "no HOME round trip");
+    draw_half(rp, 1);
+    SDL_EndGPURenderPass(rp);
+    say("C5: submitting");
+    wait_fence(cb);
+    say("C5: GPU finished");
+    Uint8 *img = download_rt(rt);
+    if (!went) {
+        SDL_strlcpy(g_c5, "C5 vertex buf HOME      NOT RUN", sizeof(g_c5));
+    } else if (!img) {
+        SDL_strlcpy(g_c5, "C5 vertex buf HOME      NOT CHECKED", sizeof(g_c5));
+    } else {
+        const int ok = (int)px_is(img, 64, RT_H / 4, 255, 0, 0, 3) + (int)px_is(img, 64, 3 * RT_H / 4, 255, 0, 0, 3);
+        SDL_snprintf(g_c5, sizeof(g_c5), "C5 vertex buf HOME      %s %d/2", ok == 2 ? "PASS" : "FAIL", ok);
+    }
+    SDL_free(img);
+    say("%s", g_c5);
+}
+
+/* C6: C1 left a table bound in the hardware; a new pass that binds none must read zeros. */
+static void case_unbound(void)
+{
+    SDL_GPUTexture *rt = mk_rt();
+    SDL_GPUColorTargetInfo ct;
+    SDL_zero(ct);
+    ct.texture = rt;
+    ct.clear_color = (SDL_FColor){0.25f, 0.25f, 0.25f, 1};
+    ct.load_op = SDL_GPU_LOADOP_CLEAR;
+    ct.store_op = SDL_GPU_STOREOP_STORE;
+    say("C6: drawing with the storage slot unbound");
+    SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(g_dev);
+    SDL_GPURenderPass *rp = SDL_BeginGPURenderPass(cb, &ct, 1, NULL);
+    SDL_BindGPUGraphicsPipeline(rp, g_pipe);
+    SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0);
+    SDL_EndGPURenderPass(rp);
+    wait_fence(cb);
+    Uint8 *img = download_rt(rt);
+    if (!img) {
+        SDL_strlcpy(g_c6, "C6 unbound slot         NOT CHECKED", sizeof(g_c6));
+    } else {
+        int black = 0;
+        for (int bar = 0; bar < 8; bar++) {
+            black += px_is(img, bar * 16 + 8, RT_H / 2, 0, 0, 0, 3);
+        }
+        SDL_snprintf(g_c6, sizeof(g_c6), "C6 unbound slot         %s %d/8", black == 8 ? "PASS" : "FAIL", black);
+        SDL_free(img);
+    }
+    say("%s", g_c6);
+    SDL_ReleaseGPUTexture(g_dev, rt);
+}
+
 int main(int argc, char **argv)
 {
     (void)argc; (void)argv;
@@ -532,6 +622,7 @@ int main(int argc, char **argv)
     }
 
     draw_whole(0);
+    case_unbound();
     if (wait_key("C1 done.", "Press A to go on to C2.", "", false) == KEY_QUIT) {
         goto done;
     }
@@ -568,6 +659,11 @@ int main(int argc, char **argv)
     if (!g_quit && wait_key("C4 CAN HANG THE CONSOLE. After HOME,", "PHOTO the screen, then press A.",
                             "+ run it     - skip it", true) == KEY_RUN) {
         case_swapchain();
+    }
+
+    if (!g_quit && wait_key("C5 CAN HANG THE CONSOLE (then hold", "POWER to turn it off).",
+                            "+ run it     - skip it", true) == KEY_RUN) {
+        case_vertex();
     }
 
     while (!g_quit) {
