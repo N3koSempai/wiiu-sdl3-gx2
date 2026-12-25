@@ -185,3 +185,10 @@ Método usado: `pdftotext -layout <archivo>.pdf <salida>.txt` y buscar con `grep
   shaders no cambian y los buffers quedan siempre en big-endian.
 - Alternativa también verificada: un kernel de copia que lee con el intercambio del descriptor. No se usará mientras `CP_DMA` baste.
 - Sin medir: coste de las dos copias, y `CP_DMA` sin `GX2DrawDone` inmediato (sincronización dentro de un command buffer).
+
+## C3: compute en el driver, verificado en consola (25 dic)
+- Rama local `gx2-compute` del fork de SDL. `gpu_suite`: **109 resultados, 0 fallos**, incluidas las 97 anteriores y C01–C12.
+- La sincronización rápida (`SDL_GPU_GX2_COMPUTE_SYNC=wait`, PM4 `WAIT_UNTIL`) también pasó (C09–C12), con dispatches de hasta 256
+  hilos. Con cargas tan pequeñas no demuestra que la espera sea correcta: falta una prueba con dispatches largos antes de hacerla la
+  sincronización por defecto.
+- Sin implementar: storage textures de escritura, dispatch indirecto, memoria compartida probada desde el driver.
