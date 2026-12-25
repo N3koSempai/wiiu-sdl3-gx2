@@ -14,7 +14,7 @@
  *   C5  like C3a with a VERTEX storage buffer (vertex pulling): 2/2
  *   C6  a declared storage slot left unbound reads zeros (black bars), not the buffer of an earlier pass: runs by itself
  *
- * C3, C4 and C5 can hang the GPU. Every step is appended to sd:/storage_fg.txt before it runs.
+ * C3, C4 and C5 open the HOME menu inside a render pass: a driver that does not handle it can hang the GPU. Every step is appended to sd:/storage_fg.txt before it runs.
  * Keys: A/B/X/Y continue, + runs a dangerous case, - skips it.
  */
 #include <SDL3/SDL.h>
