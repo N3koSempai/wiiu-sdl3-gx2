@@ -17,8 +17,9 @@
  *   C8  HOME inside a pass with two color targets and a depth buffer (MEM2): both targets and the depth test survive.
  *       First run by itself without HOME, as a control of the case.
  *   C9  like C8 without the depth buffer
+ *   C10 HOME inside a pass with a custom viewport and scissor: 5/5. First run by itself without HOME, as a control.
  *
- * C3, C4, C5, C8 and C9 open the HOME menu inside a render pass: a driver that does not handle it can hang the GPU. Every step is appended to sd:/storage_fg.txt before it runs.
+ * C3, C4, C5, C8, C9 and C10 open the HOME menu inside a render pass: a driver that does not handle it can hang the GPU. Every step is appended to sd:/storage_fg.txt before it runs.
  * Keys: A/B/X/Y continue, + runs a dangerous case, - skips it.
  */
 #include <SDL3/SDL.h>
@@ -252,6 +253,8 @@ static char g_c7[40] = "C7 unbound texture      -";
 static char g_c8[40] = "C8 MRT+depth HOME       -";
 static char g_c8ctl[40] = "C8 control (no HOME)    -";
 static char g_c9[40] = "C9 MRT HOME, no depth   -";
+static char g_c10[40] = "C10 viewport HOME       -";
+static char g_c10ctl[40] = "C10 control (no HOME)   -";
 static SDL_GPUTexture *g_panel[NCASE];
 static const char *k_case[NCASE] = {"C1 clear+draw", "C2 HOME between passes", "C3a HOME in pass MEM2", "C3b HOME in pass MEM1"};
 
@@ -277,11 +280,11 @@ static void show(const char *l1, const char *l2, const char *l3)
     SDL_SetRenderDrawColor(g_soft, 255, 255, 255, 255);
     SDL_RenderDebugText(g_soft, 8, 8, "storage_fg");
     for (int i = 0; i < NCASE; i++) {
-        SDL_RenderDebugTextFormat(g_soft, 8, 20.0f + 9.0f * i, "%-23s %s", k_case[i], g_result[i]);
+        SDL_RenderDebugTextFormat(g_soft, 8, 18.0f + 8.0f * i, "%-23s %s", k_case[i], g_result[i]);
     }
-    const char *more[] = {g_c4, g_c5, g_c6, g_c7, g_c8ctl, g_c8, g_c9};
-    for (int i = 0; i < 7; i++) {
-        SDL_RenderDebugText(g_soft, 8, 20.0f + 9.0f * (NCASE + i), more[i]);
+    const char *more[] = {g_c4, g_c5, g_c6, g_c7, g_c8ctl, g_c8, g_c9, g_c10ctl, g_c10};
+    for (int i = 0; i < 9; i++) {
+        SDL_RenderDebugText(g_soft, 8, 18.0f + 8.0f * (NCASE + i), more[i]);
     }
     SDL_RenderDebugText(g_soft, 8, 144, l1);
     SDL_RenderDebugText(g_soft, 8, 156, l2);
@@ -833,6 +836,110 @@ static void case_mrt(bool use_depth, bool home, char *line, const char *label)
     say("%s", line);
 }
 
+/* C10: a viewport and a scissor that only partly overlap are set, then HOME, then a quad that fills the viewport.
+ * Only the intersection may be red: a lost viewport or a lost scissor paints one of the gray probes. */
+static void case_viewport(bool home, char *line, const char *label)
+{
+    Vtx v[6];
+    quad(v, -1, 1, 0.5f, 1, 0);
+    SDL_GPUBuffer *vb = mk_buffer(SDL_GPU_BUFFERUSAGE_VERTEX, v, sizeof(v));
+    SDL_GPUVertexBufferDescription vbd = {0, sizeof(Vtx), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0};
+    SDL_GPUVertexAttribute at[2] = {{0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, 0}, {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, 12}};
+    SDL_GPUColorTargetDescription cd;
+    SDL_zero(cd);
+    cd.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    SDL_GPUShader *sh[2];
+    for (int i = 0; i < 2; i++) {
+        SDL_GPUShaderCreateInfo si;
+        SDL_zero(si);
+        si.code = mrt_gsh;
+        si.code_size = mrt_gsh_len;
+        si.entrypoint = "main";
+        si.format = SDL_GPU_SHADERFORMAT_PRIVATE;
+        si.stage = i ? SDL_GPU_SHADERSTAGE_FRAGMENT : SDL_GPU_SHADERSTAGE_VERTEX;
+        si.num_uniform_buffers = 1;
+        sh[i] = SDL_CreateGPUShader(g_dev, &si);
+    }
+    SDL_GPUGraphicsPipelineCreateInfo pi;
+    SDL_zero(pi);
+    pi.vertex_shader = sh[0];
+    pi.fragment_shader = sh[1];
+    pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    pi.vertex_input_state.vertex_buffer_descriptions = &vbd;
+    pi.vertex_input_state.num_vertex_buffers = 1;
+    pi.vertex_input_state.vertex_attributes = at;
+    pi.vertex_input_state.num_vertex_attributes = 2;
+    pi.target_info.color_target_descriptions = &cd;
+    pi.target_info.num_color_targets = 1;
+    SDL_GPUGraphicsPipeline *p = SDL_CreateGPUGraphicsPipeline(g_dev, &pi);
+    SDL_GPUTexture *rt = mk_rt_in("mem2");
+    if (!p || !rt || !vb) {
+        SDL_snprintf(line, 40, "%-23s SETUP FAILED", label);
+        say("%s: %s", line, SDL_GetError());
+        return;
+    }
+
+    for (int f = 0; home && f < 3; f++) {
+        show("NOW: press HOME, then close the", "HOME menu (do NOT close the app).", "Times out in 30 s.");
+    }
+    say("%s: pass open%s", label, home ? ", waiting for HOME" : "");
+    SDL_GPUColorTargetInfo ct;
+    SDL_zero(ct);
+    ct.texture = rt;
+    ct.clear_color = (SDL_FColor){0.25f, 0.25f, 0.25f, 1};
+    ct.load_op = SDL_GPU_LOADOP_CLEAR;
+    ct.store_op = SDL_GPU_STOREOP_STORE;
+    static const float identity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    static const float white[4] = {1, 1, 1, 1};
+    SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(g_dev);
+    SDL_GPURenderPass *rp = SDL_BeginGPURenderPass(cb, &ct, 1, NULL);
+    SDL_BindGPUGraphicsPipeline(rp, p);
+    const SDL_GPUBufferBinding b = {vb, 0};
+    SDL_BindGPUVertexBuffers(rp, 0, &b, 1);
+    SDL_PushGPUVertexUniformData(cb, 0, identity, sizeof(identity));
+    SDL_PushGPUFragmentUniformData(cb, 0, white, sizeof(white));
+    const SDL_GPUViewport vp = {32, 16, 64, 64, 0, 1};
+    const SDL_Rect sc = {48, 0, 80, 128};
+    SDL_SetGPUViewport(rp, &vp);
+    SDL_SetGPUScissor(rp, &sc);
+    bool went = !home;
+    if (home) {
+        const int before = g_returns;
+        const Uint64 limit = SDL_GetTicks() + 30000;
+        while (g_returns == before && !g_quit && SDL_GetTicks() < limit) {
+            SDL_PumpEvents();
+            SDL_Delay(16);
+        }
+        went = g_returns != before;
+    }
+    say("%s: drawing%s", label, went ? "" : " (no HOME round trip)");
+    SDL_DrawGPUPrimitives(rp, 6, 1, 0, 0);
+    SDL_EndGPURenderPass(rp);
+    say("%s: submitting", label);
+    wait_fence(cb);
+    say("%s: GPU finished", label);
+
+    /* x, y, red expected */
+    static const int probe[5][3] = {{64, 48, 1}, {40, 48, 0}, {112, 48, 0}, {64, 8, 0}, {64, 100, 0}};
+    Uint8 *img = download_rt(rt);
+    int ok = 0;
+    for (int i = 0; img && i < 5; i++) {
+        const int x = probe[i][0], y = probe[i][1];
+        const Uint8 *got = img + ((size_t)y * RT_W + x) * 4;
+        say("%s: (%d,%d) = (%d,%d,%d)", label, x, y, got[0], got[1], got[2]);
+        ok += probe[i][2] ? px_is(img, x, y, 255, 0, 0, 3) : px_is(img, x, y, 64, 64, 64, 3);
+    }
+    if (!went) {
+        SDL_snprintf(line, 40, "%-23s NOT RUN", label);
+    } else if (!img) {
+        SDL_snprintf(line, 40, "%-23s NOT CHECKED", label);
+    } else {
+        SDL_snprintf(line, 40, "%-23s %s %d/5", label, ok == 5 ? "PASS" : "FAIL", ok);
+    }
+    SDL_free(img);
+    say("%s", line);
+}
+
 int main(int argc, char **argv)
 {
     (void)argc; (void)argv;
@@ -862,6 +969,7 @@ int main(int argc, char **argv)
     case_unbound();
     case_unbound_texture();
     case_mrt(true, false, g_c8ctl, "C8 control (no HOME)");
+    case_viewport(false, g_c10ctl, "C10 control (no HOME)");
     if (wait_key("C1 done.", "Press A to go on to C2.", "", false) == KEY_QUIT) {
         goto done;
     }
@@ -913,6 +1021,11 @@ int main(int argc, char **argv)
     if (!g_quit && wait_key("C9 CAN HANG THE CONSOLE (then hold", "POWER to turn it off).",
                             "+ run it     - skip it", true) == KEY_RUN) {
         case_mrt(false, true, g_c9, "C9 MRT HOME, no depth");
+    }
+
+    if (!g_quit && wait_key("C10 CAN HANG THE CONSOLE (then hold", "POWER to turn it off).",
+                            "+ run it     - skip it", true) == KEY_RUN) {
+        case_viewport(true, g_c10, "C10 viewport HOME");
     }
 
     while (!g_quit) {
