@@ -104,7 +104,7 @@ tools/wiiu-shaderc --storage -vs my.vert -fs my.frag -o my.gsh
 - Read-only storage *textures* (`texelFetch`) do not need the fork: they are ordinary textures.
 - Status: the fork is a proof of concept by a single maintainer and is not in upstream CafeGLSL. The read-only path was verified on
   a real console (6/6 tests of `examples/storage_read`). Cemu cannot execute these buffer fetches. The driver side (storage
-  buffers/textures in SDL_gpu) is in the branch `gx2-storage-read`.
+  buffers/textures in SDL_gpu) is part of the `wut-port` branch of SDL.
 
 ## What is rejected (exit code 2)
 

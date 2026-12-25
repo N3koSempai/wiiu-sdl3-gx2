@@ -263,6 +263,8 @@ fotos se ven lavados por la cámara (rojo → naranja, verde → pálido); no es
   El módulo de Aroma aísla `gx2_driver.o` junto al resto de `libSDL3.a` (`tools/isolate-sdl.sh`). Los cambios futuros del driver se
   hacen en el fork (`N3koSempai/SDL`) como PR a `wut-port` y luego se sube `SDL_SHA`. La política de no-IA de libsdl-org sigue vigente
   para el SDL oficial.
+  **Actualización (25 dic):** el PR #3 se mergeó (`5b5710c`): viewport con +Y arriba, renderer `gpu` de SDL (ahora `SDL_RENDER_GPU=ON`;
+  `tools/enable-render-gpu.sh` se eliminó), storage de solo lectura y contexto propio del renderer.
 
 - **V-23. Fase 2, primer driver SDL_gpu → GX2 funcionando (17 dic, Cemu).** Código en `src/gpu_gx2/` (unidad única `gx2_driver.c`:
   `gx2_resource.c`, `gx2_render.c`, `gx2_device.c`), fuera de SDL (D-19). App de pruebas `examples/gpu_suite` (66 escenas

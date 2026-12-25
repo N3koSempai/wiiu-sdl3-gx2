@@ -1,5 +1,7 @@
 # Qué va al PR de `dborth/SDL` (rama `wut-port`) y qué no
 
+> **Histórico.** El PR #3 se mergeó el 25 dic 2026 (`wut-port` = `5b5710c`). El estado que se describe abajo es el anterior.
+
 Nota de control (22 dic 2026) para no mezclar el trabajo de pruebas con lo que se sube. **Nada de esto se ha enviado**: sin push ni PR hasta que el responsable lo confirme (misma vía que el PR #2: fork propio, rama desde `upstream/wut-port`, uso de IA declarado según lo acordado entonces).
 
 ## Estado de referencia

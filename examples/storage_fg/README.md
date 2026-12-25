@@ -24,13 +24,12 @@ it in C3a, none in C3b).
 
 ## Build
 
-It needs an SDL build with the GX2 storage support (the branch of the pull request to dborth/SDL):
+It needs the pinned SDL built by `tools/build-sdl.sh`:
 
 ```sh
-tools/wiiu-cmake.sh -S <sdl source> -B <sdl build> -DCMAKE_BUILD_TYPE=Release -DSDL_STATIC=ON -DSDL_SHARED=OFF
-cmake --build <sdl build>
+tools/build-sdl.sh
 
-tools/wiiu-cmake.sh -S examples/storage_fg -B build-storage_fg -DSDL_SRC=<sdl source> -DSDL_BLD=<sdl build>
+tools/wiiu-cmake.sh -S examples/storage_fg -B build-storage_fg -DSDL_SRC=$PWD/external/SDL -DSDL_BLD=$PWD/workspace/sdl_build
 cmake --build build-storage_fg
 ```
 

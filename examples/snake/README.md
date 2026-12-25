@@ -14,8 +14,7 @@ broke on the big-endian Wii U CPU).
 tools/build-snake.sh
 ```
 
-This runs `tools/enable-render-gpu.sh` if needed (it converts the render driver's shaders to `.gsh` and builds an SDL with that
-driver; the normal build is not touched) and produces two files in `workspace/snake/`:
+This runs `tools/build-sdl.sh` if needed (SDL already ships the shaders of its `gpu` render driver as `.gsh`) and produces two files in `workspace/snake/`:
 
 | File | For |
 |---|---|
@@ -40,5 +39,4 @@ driver changes, so check the version it was built from:
 - SDL: fork branch `gx2-wiiu-bundle` (viewport fix, GPU render driver shaders, read-only storage), `SDL_RENDER_GPU=ON`
 - SHA-256: `03faa5038f31162538acbf4c96cb4ad749304153f5a38a01733705a134f901c3`
 
-To build it yourself with that branch: `SDL_RENDER_GPU=ON SDL_SRC=<sdl tree> SDL_BUILD=workspace/sdl_build_bundle tools/build-sdl.sh`, then
-`tools/wiiu-cmake.sh -S examples/snake -B workspace/snake_b -DSDL_SRC=<sdl tree> -DSDL_BLD=$PWD/workspace/sdl_build_bundle`.
+That binary predates the merge into `wut-port`; `tools/build-snake.sh` builds the current one.

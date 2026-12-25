@@ -23,4 +23,4 @@ compilar la app no hace falta el fork**. Para regenerarlos:
 2. `GLSLCOMPILER=<ruta al glslcompiler del fork> ./build_shaders.sh`
 
 Se generaron con el fork en el commit `dcb241d`, glslang, SPIRV-Cross `--version 430` y `--uniform-mode block`.
-Las lecturas de storage buffer requieren el driver de la rama `gx2-storage-read` (ver `docs/SHADERS.md`).
+Las lecturas de storage buffer requieren el driver GX2 de la rama `wut-port` de SDL (ver `docs/SHADERS.md`).

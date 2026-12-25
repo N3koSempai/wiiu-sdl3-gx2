@@ -21,9 +21,9 @@ The Aroma version was identified from its files: all 13 official modules on the 
 | Area | Status |
 |---|---|
 | Window, TV and GamePad output | ✔ (a window is on the TV by default; see the window-target note) |
-| SDL 2D renderer (`SDL_Renderer`) | ✔ |
+| SDL 2D renderer (`SDL_Renderer`) | ✔ (the port's own `GX2` renderer; since 1.0.3 SDL's `gpu` renderer, on SDL_gpu, can also be selected with `SDL_HINT_RENDER_DRIVER`) |
 | SDL_gpu: textures, 3D, depth/stencil, instancing, render targets, mipmaps, blits | ✔ |
-| SDL_gpu: read-only storage buffers and textures (vertex and fragment) | ✔ (in the pull request to `dborth/SDL`; shaders that read a storage buffer need the CafeGLSL `wiiu` fork, see `docs/SHADERS.md`) |
+| SDL_gpu: read-only storage buffers and textures (vertex and fragment) | ✔ (since 1.0.3; hardware only, not in Cemu; shaders that read a storage buffer need the CafeGLSL `wiiu` fork, see `docs/SHADERS.md`) |
 | SDL_gpu: compute, writable storage, indirect draw | ✘ |
 | SDL_gpu: MSAA | ○ (runs at 1×) |
 | Shaders | ◐ only precompiled `.gsh`, made with `wiiu-shaderc` |
@@ -207,7 +207,7 @@ The full reasoning for each is in `docs/notes-es/POST_MVP.md` (Spanish working n
   so the last frame, `SDL_WaitForGPUIdle` and `SDL_DestroyGPUDevice` are safe to call (before 1.0.1 they hung the console).
 - **Module mode needs `sndcore2`.** The audio library of the console must be imported by the app. The import library does this
   automatically; if you call the module by hand through `OSDynLoad` you must import it yourself, or opening an audio device hangs.
-- **Versions.** SDL is pinned to **3.4.19** (the `wut-port` branch, commit `851b170`, which includes the GX2 backend). The module has version 1.0.0 and **ABI version 1**.
+- **Versions.** SDL is pinned to **3.4.19** (the `wut-port` branch, commit `5b5710c`, which includes the GX2 backend). The module has version 1.0.3 and **ABI version 1**.
   Adding SDL functions does not change the ABI; removing or changing one does, and the app then refuses to start with a clear message.
 - **Cemu.** The static build runs in Cemu; the module does not. Cemu differs from the console: it needs
   `SDL_GPU_GX2_UBO_INVALIDATE=perpush`, reading render targets back returns zeros, and cubemap faces can come out mixed. When the two

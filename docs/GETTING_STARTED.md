@@ -58,10 +58,10 @@ tools/ci-build.sh        # fetch, WUMS (only if missing), SDL, static package, m
 Or step by step:
 
 ```sh
-tools/build-sdl.sh                  # SDL 3.4.19 for the Wii U (with the SDL_gpu hook on)  -> workspace/sdl_build/
+tools/build-sdl.sh                  # SDL 3.4.19 for the Wii U (with SDL's "gpu" renderer on) -> workspace/sdl_build/
 
 # Static library (portlib)
-tools/build-portlib.sh              # -> workspace/portlib/wiiu-sdl3-gx2-1.0.2-1.tar.gz  (and a ready-to-use staging directory)
+tools/build-portlib.sh              # -> workspace/portlib/wiiu-sdl3-gx2-1.0.3-1.tar.gz  (and a ready-to-use staging directory)
 
 # Module + import library
 tools/isolate-sdl.sh                # SDL's global state, kept apart so the module can reset it for every app

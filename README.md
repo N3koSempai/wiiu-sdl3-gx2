@@ -8,7 +8,7 @@ The existing Wii U port of SDL3 only had the simple 2D renderer. This project ad
 render targets, instancing), a **shader converter**, and an **Aroma module** so every app shares one copy of SDL.
 SDL itself is **not modified**.
 
-> **Version 1.0.2** · tested on one real Wii U (Aroma beta-26) · no third-party game ported yet
+> **Version 1.0.3** · tested on one real Wii U (Aroma beta-26) · no third-party game ported yet
 >
 > Made with supervised AI; every ✅ below was checked by a person on a physical console. [How it was made ↓](#how-this-project-was-made)
 
@@ -37,7 +37,8 @@ SDL itself is **not modified**.
 | Compressed textures BC1–BC5 | ✅ | |
 | Shaders (GLSL / HLSL / SPIR-V) | ⚠️ | converted ahead of time to `.gsh` with `wiiu-shaderc` |
 | MSAA | 🚧 | runs at 1× |
-| Compute shaders, storage buffers/textures | ❌ | GX2 has no compute |
+| `SDL_gpu`: read-only storage buffers and textures | ⚠️ | vertex and fragment; storage buffers need the CafeGLSL `wiiu` fork to compile, see [docs/SHADERS.md](docs/SHADERS.md) |
+| Compute shaders, writable storage | ❌ | not implemented by the backend |
 | Indirect draws | ❌ | |
 | Geometry / tessellation shaders | ❌ | |
 | BC6H, BC7, ASTC, cubemap arrays | ❌ | |
@@ -83,7 +84,7 @@ The only change to the examples is how they create the device and load their sha
 
 | Piece | Path | What it is |
 |---|---|---|
-| GPU backend | `external/SDL/src/gpu/gx2` | Translates `SDL_gpu` to GX2. Part of the `wut-port` branch of SDL (merged from [dborth/SDL#2](https://github.com/dborth/SDL/pull/2)). |
+| GPU backend | `external/SDL/src/gpu/gx2` | Translates `SDL_gpu` to GX2. Part of the `wut-port` branch of SDL (merged from [dborth/SDL#2](https://github.com/dborth/SDL/pull/2) and [#3](https://github.com/dborth/SDL/pull/3)). |
 | Shader converter | `tools/wiiu-shaderc` | GLSL / HLSL / SPIR-V → `.gsh` for the Wii U GPU. |
 | Aroma module | `sdl3.wms` | SDL3 installed once on the SD card, shared by every app. |
 | Import library | `libSDL3_module.a` | What an app links to use the module. |
@@ -124,7 +125,7 @@ Linux with devkitPro (devkitPPC, wut, WUMS). Details in [docs/GETTING_STARTED.md
 tools/fetch-externals.sh            # SDL, WUMS, CafeGLSL at the tested versions
 tools/install-wums.sh               # module only: build and install WUMS
 tools/build-sdl.sh                  # SDL 3.4.19          -> workspace/sdl_build/libSDL3.a
-tools/build-portlib.sh              # static package      -> workspace/portlib/wiiu-sdl3-gx2-1.0.2-1.tar.gz
+tools/build-portlib.sh              # static package      -> workspace/portlib/wiiu-sdl3-gx2-1.0.3-1.tar.gz
 tools/isolate-sdl.sh                # prepare SDL's global state for a module
 tools/wiiu-make.sh -C src/module    # Aroma module        -> src/module/sdl3.wms
 tools/gen-sdl3-import.sh            # import library      -> workspace/sdl3_import/libSDL3_module.a
