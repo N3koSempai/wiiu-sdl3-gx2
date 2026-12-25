@@ -1,0 +1,10 @@
+#version 450
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0, r32f) writeonly uniform image2D o;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = imageSize(o);
+    if (p.x >= size.x || p.y >= size.y) return;
+    imageStore(o, p, vec4(float(p.x + p.y * 256) + 0.5));
+}

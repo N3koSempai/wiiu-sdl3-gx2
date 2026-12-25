@@ -1,0 +1,12 @@
+#version 450
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0, rgba8) writeonly uniform image2D o;
+layout(std140, binding = 0) uniform U { vec4 time; };
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = imageSize(o);
+    if (p.x >= size.x || p.y >= size.y) return;
+    float x = float(p.x) / 32.0, y = float(p.y) / 32.0, t = time.x;
+    float a = sin(x + t) + sin(y * 1.3 - t) + sin((x + y) * 0.7 + t * 0.5);
+    imageStore(o, p, vec4(0.5 + 0.5 * sin(a * 2.0), 0.5 + 0.5 * sin(a * 2.0 + 2.1), 0.5 + 0.5 * sin(a * 2.0 + 4.2), 1.0));
+}

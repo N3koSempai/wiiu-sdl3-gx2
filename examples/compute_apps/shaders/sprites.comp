@@ -1,0 +1,22 @@
+#version 450
+// SDL's ComputeSpriteBatch idea: one record per sprite in, six vertices per sprite out (3 floats of position, 4 of color).
+layout(local_size_x = 64) in;
+struct Sprite { vec4 place; vec4 color; };   // x, y, angle, half size ; r, g, b, unused
+layout(std430, binding = 0) readonly buffer In { Sprite s[]; };
+layout(std430, binding = 1) writeonly buffer Out { uint v[]; };
+void main() {
+    uint n = gl_GlobalInvocationID.x;
+    Sprite sp = s[n / 6u];
+    uint k = n % 6u;
+    vec2 c = vec2((k == 1u || k == 2u || k == 4u) ? 1.0 : -1.0, (k == 2u || k == 4u || k == 5u) ? 1.0 : -1.0) * sp.place.w;
+    float co = cos(sp.place.z), si = sin(sp.place.z);
+    vec2 pos = sp.place.xy + vec2((c.x * co - c.y * si) * 0.5625, c.x * si + c.y * co);
+    uint at = n * 7u;
+    v[at] = floatBitsToUint(pos.x);
+    v[at + 1u] = floatBitsToUint(pos.y);
+    v[at + 2u] = floatBitsToUint(0.5);
+    v[at + 3u] = floatBitsToUint(sp.color.r);
+    v[at + 4u] = floatBitsToUint(sp.color.g);
+    v[at + 5u] = floatBitsToUint(sp.color.b);
+    v[at + 6u] = floatBitsToUint(1.0);
+}
