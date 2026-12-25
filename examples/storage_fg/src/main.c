@@ -13,8 +13,10 @@
  *
  *   C5  like C3a with a VERTEX storage buffer (vertex pulling): 2/2
  *   C6  a declared storage slot left unbound reads zeros (black bars), not the buffer of an earlier pass: runs by itself
+ *   C7  the same for a storage texture, after a draw that bound one: runs by itself
+ *   C8  HOME inside a pass with two color targets and a depth buffer (MEM2): both targets and the depth test survive
  *
- * C3, C4 and C5 open the HOME menu inside a render pass: a driver that does not handle it can hang the GPU. Every step is appended to sd:/storage_fg.txt before it runs.
+ * C3, C4, C5 and C8 open the HOME menu inside a render pass: a driver that does not handle it can hang the GPU. Every step is appended to sd:/storage_fg.txt before it runs.
  * Keys: A/B/X/Y continue, + runs a dangerous case, - skips it.
  */
 #include <SDL3/SDL.h>
@@ -24,7 +26,9 @@
 #include <string.h>
 
 #include "bars_gsh.h"
+#include "fetch_gsh.h"
 #include "pull_gsh.h"
+#include "mrt_gsh.h"   /* copy of test/wiiu/gpu_suite in the SDL tree */
 
 #define RT_W 128
 #define RT_H 128
@@ -241,7 +245,9 @@ static SDL_Renderer *g_soft;
 static char g_result[NCASE][40];
 static char g_c4[40] = "C4 screen pass          -";
 static char g_c5[40] = "C5 vertex buf HOME      -";
-static char g_c6[40] = "C6 unbound slot         -";
+static char g_c6[40] = "C6 unbound buffer       -";
+static char g_c7[40] = "C7 unbound texture      -";
+static char g_c8[40] = "C8 MRT+depth HOME       -";
 static SDL_GPUTexture *g_panel[NCASE];
 static const char *k_case[NCASE] = {"C1 clear+draw", "C2 HOME between passes", "C3a HOME in pass MEM2", "C3b HOME in pass MEM1"};
 
@@ -267,11 +273,12 @@ static void show(const char *l1, const char *l2, const char *l3)
     SDL_SetRenderDrawColor(g_soft, 255, 255, 255, 255);
     SDL_RenderDebugText(g_soft, 8, 8, "storage_fg");
     for (int i = 0; i < NCASE; i++) {
-        SDL_RenderDebugTextFormat(g_soft, 8, 24.0f + 12.0f * i, "%-23s %s", k_case[i], g_result[i]);
+        SDL_RenderDebugTextFormat(g_soft, 8, 20.0f + 10.0f * i, "%-23s %s", k_case[i], g_result[i]);
     }
-    SDL_RenderDebugText(g_soft, 8, 24.0f + 12.0f * NCASE, g_c4);
-    SDL_RenderDebugText(g_soft, 8, 36.0f + 12.0f * NCASE, g_c5);
-    SDL_RenderDebugText(g_soft, 8, 48.0f + 12.0f * NCASE, g_c6);
+    const char *more[] = {g_c4, g_c5, g_c6, g_c7, g_c8};
+    for (int i = 0; i < 5; i++) {
+        SDL_RenderDebugText(g_soft, 8, 20.0f + 10.0f * (NCASE + i), more[i]);
+    }
     SDL_RenderDebugText(g_soft, 8, 144, l1);
     SDL_RenderDebugText(g_soft, 8, 156, l2);
     SDL_RenderDebugText(g_soft, 8, 168, l3);
@@ -586,17 +593,236 @@ static void case_unbound(void)
     wait_fence(cb);
     Uint8 *img = download_rt(rt);
     if (!img) {
-        SDL_strlcpy(g_c6, "C6 unbound slot         NOT CHECKED", sizeof(g_c6));
+        SDL_strlcpy(g_c6, "C6 unbound buffer       NOT CHECKED", sizeof(g_c6));
     } else {
         int black = 0;
         for (int bar = 0; bar < 8; bar++) {
             black += px_is(img, bar * 16 + 8, RT_H / 2, 0, 0, 0, 3);
         }
-        SDL_snprintf(g_c6, sizeof(g_c6), "C6 unbound slot         %s %d/8", black == 8 ? "PASS" : "FAIL", black);
+        SDL_snprintf(g_c6, sizeof(g_c6), "C6 unbound buffer       %s %d/8", black == 8 ? "PASS" : "FAIL", black);
         SDL_free(img);
     }
     say("%s", g_c6);
     SDL_ReleaseGPUTexture(g_dev, rt);
+}
+
+/* C7: draws with a storage texture bound, then in a new pass with the same slot unbound: it must read zeros. */
+static void case_unbound_texture(void)
+{
+    Uint8 texels[8][4];
+    for (int i = 0; i < 8; i++) {
+        for (int k = 0; k < 3; k++) {
+            texels[i][k] = (Uint8)(k_table[i][k] * 255 + 0.5f);
+        }
+        texels[i][3] = 255;
+    }
+    SDL_GPUTextureCreateInfo ti;
+    SDL_zero(ti);
+    ti.type = SDL_GPU_TEXTURETYPE_2D;
+    ti.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    ti.usage = SDL_GPU_TEXTUREUSAGE_GRAPHICS_STORAGE_READ;
+    ti.width = 8;
+    ti.height = 1;
+    ti.layer_count_or_depth = 1;
+    ti.num_levels = 1;
+    SDL_GPUTexture *st = SDL_CreateGPUTexture(g_dev, &ti);
+    SDL_GPUTransferBufferCreateInfo tbi = {SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, sizeof(texels), 0};
+    SDL_GPUTransferBuffer *tb = SDL_CreateGPUTransferBuffer(g_dev, &tbi);
+    SDL_memcpy(SDL_MapGPUTransferBuffer(g_dev, tb, false), texels, sizeof(texels));
+    SDL_UnmapGPUTransferBuffer(g_dev, tb);
+    SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(g_dev);
+    SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cb);
+    SDL_GPUTextureTransferInfo src = {tb, 0, 0, 0};
+    SDL_GPUTextureRegion dst = {st, 0, 0, 0, 0, 0, 8, 1, 1};
+    SDL_UploadToGPUTexture(cp, &src, &dst, false);
+    SDL_EndGPUCopyPass(cp);
+    wait_fence(cb);
+    SDL_ReleaseGPUTransferBuffer(g_dev, tb);
+
+    SDL_GPUGraphicsPipeline *p = mk_pipe(mk_shader(fetch_gsh, fetch_gsh_len, SDL_GPU_SHADERSTAGE_VERTEX, 0, 0, 0),
+                                         mk_shader(fetch_gsh, fetch_gsh_len, SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 1, 0));
+    int bound = -1, black = -1;
+    say("C7: drawing with a storage texture, then without it");
+    for (int pass = 0; pass < 2; pass++) {
+        SDL_GPUTexture *rt = mk_rt();
+        SDL_GPUColorTargetInfo ct;
+        SDL_zero(ct);
+        ct.texture = rt;
+        ct.clear_color = (SDL_FColor){0.25f, 0.25f, 0.25f, 1};
+        ct.load_op = SDL_GPU_LOADOP_CLEAR;
+        ct.store_op = SDL_GPU_STOREOP_STORE;
+        cb = SDL_AcquireGPUCommandBuffer(g_dev);
+        SDL_GPURenderPass *rp = SDL_BeginGPURenderPass(cb, &ct, 1, NULL);
+        SDL_BindGPUGraphicsPipeline(rp, p);
+        if (pass == 0) {
+            SDL_BindGPUFragmentStorageTextures(rp, 0, &st, 1);
+        }
+        SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0);
+        SDL_EndGPURenderPass(rp);
+        wait_fence(cb);
+        Uint8 *img = download_rt(rt);
+        if (img && pass == 0) {
+            bound = bars_ok(img, RT_H / 2);
+        } else if (img) {
+            black = 0;
+            for (int bar = 0; bar < 8; bar++) {
+                black += px_is(img, bar * 16 + 8, RT_H / 2, 0, 0, 0, 3);
+            }
+        }
+        SDL_free(img);
+        SDL_ReleaseGPUTexture(g_dev, rt);
+    }
+    if (bound < 0 || black < 0) {
+        SDL_strlcpy(g_c7, "C7 unbound texture      NOT CHECKED", sizeof(g_c7));
+    } else {
+        SDL_snprintf(g_c7, sizeof(g_c7), "C7 unbound texture      %s %d+%d/8", bound == 8 && black == 8 ? "PASS" : "FAIL", bound, black);
+    }
+    say("%s", g_c7);
+}
+
+typedef struct { float x, y, z, r, g, b, a; } Vtx;
+
+static void quad(Vtx *v, float x0, float x1, float z, float r, float g)
+{
+    const float c[6][2] = {{x0, -1}, {x1, -1}, {x1, 1}, {x0, -1}, {x1, 1}, {x0, 1}};
+    for (int i = 0; i < 6; i++) {
+        v[i] = (Vtx){c[i][0], c[i][1], z, r, g, 0, 1};
+    }
+}
+
+/* C8: a near red quad on the left half, HOME, then a farther green quad over everything. The depth buffer keeps the
+ * left half red; the second target holds 1 - color (cyan and magenta). */
+static void case_mrt_depth(void)
+{
+    Vtx v[12];
+    quad(v, -1, 0, 0.3f, 1, 0);
+    quad(v + 6, -1, 1, 0.7f, 0, 1);
+    SDL_GPUBuffer *vb = mk_buffer(SDL_GPU_BUFFERUSAGE_VERTEX, v, sizeof(v));
+
+    SDL_GPUVertexBufferDescription vbd = {0, sizeof(Vtx), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0};
+    SDL_GPUVertexAttribute at[2] = {{0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, 0}, {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, 12}};
+    SDL_GPUColorTargetDescription cd[2];
+    SDL_zeroa(cd);
+    cd[0].format = cd[1].format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    SDL_GPUShaderCreateInfo si;
+    SDL_GPUShader *sh[2];
+    for (int i = 0; i < 2; i++) {
+        SDL_zero(si);
+        si.code = mrt_gsh;
+        si.code_size = mrt_gsh_len;
+        si.entrypoint = "main";
+        si.format = SDL_GPU_SHADERFORMAT_PRIVATE;
+        si.stage = i ? SDL_GPU_SHADERSTAGE_FRAGMENT : SDL_GPU_SHADERSTAGE_VERTEX;
+        si.num_uniform_buffers = 1;
+        sh[i] = SDL_CreateGPUShader(g_dev, &si);
+    }
+    SDL_GPUGraphicsPipelineCreateInfo pi;
+    SDL_zero(pi);
+    pi.vertex_shader = sh[0];
+    pi.fragment_shader = sh[1];
+    pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    pi.rasterizer_state.enable_depth_clip = true;
+    pi.vertex_input_state.vertex_buffer_descriptions = &vbd;
+    pi.vertex_input_state.num_vertex_buffers = 1;
+    pi.vertex_input_state.vertex_attributes = at;
+    pi.vertex_input_state.num_vertex_attributes = 2;
+    pi.depth_stencil_state.enable_depth_test = true;
+    pi.depth_stencil_state.enable_depth_write = true;
+    pi.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS;
+    pi.target_info.color_target_descriptions = cd;
+    pi.target_info.num_color_targets = 2;
+    pi.target_info.has_depth_stencil_target = true;
+    pi.target_info.depth_stencil_format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+    SDL_GPUGraphicsPipeline *p = SDL_CreateGPUGraphicsPipeline(g_dev, &pi);
+
+    SDL_GPUTexture *rt[2] = {mk_rt_in("mem2"), mk_rt_in("mem2")};
+    SDL_GPUTextureCreateInfo ti;
+    SDL_zero(ti);
+    ti.type = SDL_GPU_TEXTURETYPE_2D;
+    ti.format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+    ti.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+    ti.width = RT_W;
+    ti.height = RT_H;
+    ti.layer_count_or_depth = 1;
+    ti.num_levels = 1;
+    SDL_SetHint("SDL_GPU_GX2_RT_MEMORY", "mem2");
+    SDL_GPUTexture *depth = SDL_CreateGPUTexture(g_dev, &ti);
+    SDL_SetHint("SDL_GPU_GX2_RT_MEMORY", "auto");
+    if (!p || !depth || !rt[0] || !rt[1] || !vb) {
+        SDL_strlcpy(g_c8, "C8 MRT+depth HOME       SETUP FAILED", sizeof(g_c8));
+        say("%s: %s", g_c8, SDL_GetError());
+        return;
+    }
+
+    for (int f = 0; f < 3; f++) {
+        show("NOW: press HOME, then close the", "HOME menu (do NOT close the app).", "Times out in 30 s.");
+    }
+    say("C8: pass open, waiting for HOME");
+    SDL_GPUColorTargetInfo ct[2];
+    SDL_zeroa(ct);
+    for (int i = 0; i < 2; i++) {
+        ct[i].texture = rt[i];
+        ct[i].clear_color = (SDL_FColor){0.25f, 0.25f, 0.25f, 1};
+        ct[i].load_op = SDL_GPU_LOADOP_CLEAR;
+        ct[i].store_op = SDL_GPU_STOREOP_STORE;
+    }
+    SDL_GPUDepthStencilTargetInfo ds;
+    SDL_zero(ds);
+    ds.texture = depth;
+    ds.clear_depth = 1.0f;
+    ds.load_op = SDL_GPU_LOADOP_CLEAR;
+    ds.store_op = SDL_GPU_STOREOP_DONT_CARE;
+    ds.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+    ds.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+    static const float identity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    static const float white[4] = {1, 1, 1, 1};
+    SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(g_dev);
+    SDL_GPURenderPass *rp = SDL_BeginGPURenderPass(cb, ct, 2, &ds);
+    SDL_BindGPUGraphicsPipeline(rp, p);
+    const SDL_GPUBufferBinding b = {vb, 0};
+    SDL_BindGPUVertexBuffers(rp, 0, &b, 1);
+    SDL_PushGPUVertexUniformData(cb, 0, identity, sizeof(identity));
+    SDL_PushGPUFragmentUniformData(cb, 0, white, sizeof(white));
+    SDL_DrawGPUPrimitives(rp, 6, 1, 0, 0);
+    const int before = g_returns;
+    const Uint64 limit = SDL_GetTicks() + 30000;
+    while (g_returns == before && !g_quit && SDL_GetTicks() < limit) {
+        SDL_PumpEvents();
+        SDL_Delay(16);
+    }
+    const bool went = g_returns != before;
+    say("C8: %s, drawing the far quad", went ? "back in the foreground" : "no HOME round trip");
+    SDL_DrawGPUPrimitives(rp, 6, 1, 6, 0);
+    SDL_EndGPURenderPass(rp);
+    say("C8: submitting");
+    wait_fence(cb);
+    say("C8: GPU finished");
+
+    static const int want[2][2][3] = {{{255, 0, 0}, {0, 255, 0}}, {{0, 255, 255}, {255, 0, 255}}};
+    int ok = 0;
+    bool checked = true;
+    for (int t = 0; t < 2; t++) {
+        Uint8 *img = download_rt(rt[t]);
+        if (!img) {
+            checked = false;
+            continue;
+        }
+        for (int side = 0; side < 2; side++) {
+            const int x = side ? 3 * RT_W / 4 : RT_W / 4;
+            const Uint8 *got = img + ((size_t)(RT_H / 2) * RT_W + x) * 4;
+            say("C8: target %d %s: (%d,%d,%d)", t, side ? "right" : "left", got[0], got[1], got[2]);
+            ok += px_is(img, x, RT_H / 2, want[t][side][0], want[t][side][1], want[t][side][2], 3);
+        }
+        SDL_free(img);
+    }
+    if (!went) {
+        SDL_strlcpy(g_c8, "C8 MRT+depth HOME       NOT RUN", sizeof(g_c8));
+    } else if (!checked) {
+        SDL_strlcpy(g_c8, "C8 MRT+depth HOME       NOT CHECKED", sizeof(g_c8));
+    } else {
+        SDL_snprintf(g_c8, sizeof(g_c8), "C8 MRT+depth HOME       %s %d/4", ok == 4 ? "PASS" : "FAIL", ok);
+    }
+    say("%s", g_c8);
 }
 
 int main(int argc, char **argv)
@@ -626,6 +852,7 @@ int main(int argc, char **argv)
 
     draw_whole(0);
     case_unbound();
+    case_unbound_texture();
     if (wait_key("C1 done.", "Press A to go on to C2.", "", false) == KEY_QUIT) {
         goto done;
     }
@@ -667,6 +894,11 @@ int main(int argc, char **argv)
     if (!g_quit && wait_key("C5 CAN HANG THE CONSOLE (then hold", "POWER to turn it off).",
                             "+ run it     - skip it", true) == KEY_RUN) {
         case_vertex();
+    }
+
+    if (!g_quit && wait_key("C8 CAN HANG THE CONSOLE (then hold", "POWER to turn it off).",
+                            "+ run it     - skip it", true) == KEY_RUN) {
+        case_mrt_depth();
     }
 
     while (!g_quit) {
