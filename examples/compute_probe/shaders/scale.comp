@@ -1,0 +1,11 @@
+#version 450
+// Test 2: readonly input buffer + uniform block + output, with a 2D work group smaller than a 64-lane wave.
+layout(local_size_x = 8, local_size_y = 4) in;
+layout(std430, binding = 0) writeonly buffer Out { uint o[]; };
+layout(std430, binding = 1) readonly buffer In { uint i[]; };
+layout(std140, binding = 0) uniform Params { uint factor; uint width; };
+void main()
+{
+    uint n = gl_GlobalInvocationID.y * width + gl_GlobalInvocationID.x;
+    o[n] = i[n] * factor + 1u;
+}

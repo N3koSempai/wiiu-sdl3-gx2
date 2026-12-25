@@ -154,3 +154,11 @@ Método usado: `pdftotext -layout <archivo>.pdf <salida>.txt` y buscar con `grep
 - **[REG]** AMD, *Radeon R6xx/R7xx 3D Register Reference Guide*, rev. 1.0 (26 ene. 2009). https://www.x.org/docs/AMD/old/R6xx_3D_Registers.pdf (leída el 22/12: sin registros ni paquetes de compute, ver arriba)
 - **[ACC]** AMD, *Radeon R6xx/R7xx Acceleration*, 29 abr. 2009 (programación del motor 3D). https://www.x.org/docs/AMD/old/R6xx_R7xx_3D.pdf (leída el 22/12: lista de paquetes PM4 solo con dibujo, sin dispatch)
 - **[COP]** R. Copetti, *Wii U Architecture: A Practical Analysis*. https://www.copetti.org/writings/consoles/wiiu . Sección de la GPU: dice que la GPU7 es de la familia R700 (según fail0verflow), que GX2 está basada en OpenGL 3.3 y que lista "Compute Shaders" entre las operaciones disponibles. Es una fuente divulgativa: no cita ningún juego ni prueba, y llama "estandarización" de compute a algo que OpenGL 3.3 no incluye (compute entró en 4.3). **No usar como evidencia de que el compute funcione en la consola.**
+
+## Actualización (25 dic 2026): firmas y prueba mínima (sin ejecutar en consola)
+- El fork `lousyphreak/wut` (zlib) declara `GX2DispatchCompute`, `GX2SetComputeShader`, `GX2SetShaderExportBuffer`, las funciones de
+  recursos de compute y las estructuras `GX2ComputeShader` y `GX2DispatchParams`. El "hueco: cómo se lanza un compute" queda cubierto
+  por `GX2SetShaderModeEx(COMPUTE)` + `GX2DispatchCompute` (no hace falta PM4 propio). `libwut.a` ya exporta los símbolos.
+- Cemu implementa `GX2DispatchCompute` solo en parte y no tiene `GX2SetShaderExportBuffer`: compute solo se puede validar en consola.
+- Compilador: `tools/wiiu-computec`. Prueba: `examples/compute_probe` (pendiente de consola). Tests de PC: `tests/compute`.
+- Sin confirmar: orden de bytes de lo que escribe el export buffer (la prueba lo detecta), y que el dispatch no cuelgue la GPU.

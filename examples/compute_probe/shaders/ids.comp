@@ -1,0 +1,5 @@
+#version 450
+// Test 1: every invocation writes its own id. No inputs.
+layout(local_size_x = 64) in;
+layout(std430, binding = 0) writeonly buffer Out { uint o[]; };
+void main() { o[gl_GlobalInvocationID.x] = 0xC0DE0000u + gl_GlobalInvocationID.x; }
