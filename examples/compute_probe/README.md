@@ -1,7 +1,13 @@
 # compute_probe
 
-The smallest possible test of **compute shaders** on the Wii U, without SDL. **It has not been run on a console yet**, and Cemu
-is not a way to check it.
+The smallest possible test of **compute shaders** on the Wii U, without SDL. **T1 and T2 pass on a real console** (25 Dec
+2026). Cemu is not a way to check it.
+
+What the console showed:
+
+- Exported words are **little-endian**.
+- The shader reads the dispatch counts through the texture cache: invalidate `CPU | TEXTURE` on `GX2DispatchParams` before every
+  dispatch, or it keeps the counts of an earlier one from the same address.
 
 | Test | What it does | Expected |
 |---|---|---|

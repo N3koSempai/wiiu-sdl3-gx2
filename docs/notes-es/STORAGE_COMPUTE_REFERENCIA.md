@@ -161,4 +161,9 @@ Método usado: `pdftotext -layout <archivo>.pdf <salida>.txt` y buscar con `grep
   por `GX2SetShaderModeEx(COMPUTE)` + `GX2DispatchCompute` (no hace falta PM4 propio). `libwut.a` ya exporta los símbolos.
 - Cemu implementa `GX2DispatchCompute` solo en parte y no tiene `GX2SetShaderExportBuffer`: compute solo se puede validar en consola.
 - Compilador: `tools/wiiu-computec`. Prueba: `examples/compute_probe` (pendiente de consola). Tests de PC: `tests/compute`.
-- Sin confirmar: orden de bytes de lo que escribe el export buffer (la prueba lo detecta), y que el dispatch no cuelgue la GPU.
+- **Consola (25 dic): compute funciona.** `compute_probe` pasa T1 y T2 (export buffer, buffer de solo lectura, uniform block, grupos 2D
+  de 8×4). El dispatch no cuelga la GPU.
+- El export buffer se escribe en **little-endian**.
+- Los contadores del dispatch se leen por la caché de texturas: hay que invalidar `CPU | TEXTURE` sobre `GX2DispatchParams` antes de cada
+  dispatch. Con solo `CPU`, el shader leía los de un dispatch anterior en la misma dirección.
+- Sin probar: texturas en compute, escritura de imágenes, memoria compartida, y alternar compute con dibujo dentro de un frame.
