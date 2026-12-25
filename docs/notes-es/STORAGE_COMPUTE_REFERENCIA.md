@@ -177,3 +177,11 @@ Método usado: `pdftotext -layout <archivo>.pdf <salida>.txt` y buscar con `grep
 - **Diseño pendiente para el driver:** lo que escribe compute queda en **little-endian** y lo que sube la CPU en big-endian. Los vértices se
   leen bien con `GX2_ENDIAN_SWAP_NONE`, pero un kernel que escriba solo parte de un buffer lo dejaría mezclado, y el readback de CPU
   necesita intercambiar bytes.
+
+## Orden de bytes: resuelto (25 dic, `compute_checks` 9 de 9)
+- **`CP_DMA` funciona** enviado con `GX2CopyDisplayList`: `0xC0044100, src, CP_SYNC (1<<31), dst, 0, bytes | (2<<24)` (intercambio en
+  destino, 8 en 32), seguido de `GX2DrawDone`. La codificación del intercambio en origen no llegó a probarse (la primera ya funcionó).
+- **Escritura parcial correcta:** copiar el buffer a la región de export con intercambio, dispatch, copiar de vuelta con intercambio. Los
+  shaders no cambian y los buffers quedan siempre en big-endian.
+- Alternativa también verificada: un kernel de copia que lee con el intercambio del descriptor. No se usará mientras `CP_DMA` baste.
+- Sin medir: coste de las dos copias, y `CP_DMA` sin `GX2DrawDone` inmediato (sincronización dentro de un command buffer).

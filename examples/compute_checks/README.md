@@ -19,6 +19,9 @@ Nine independent checks of what a compute driver for `SDL_gpu` would need from t
 restoring the shader mode and the context state is **not** enough (the draw does nothing); binding the whole graphics state again
 works. A driver must emit its state again after compute. The check now passes if binding everything works.
 
+**Second run (25 Dec 2026): all nine pass.** `CP_DMA` converts with the destination swap field `2 << 24` (8 in 32); the plain copy
+works too.
+
 One bar per check, from the top: green pass, red fail, yellow skipped. The details are in `sd:/compute_checks.txt`.
 If the console hangs, turn it off (hold the power button) and open the app again: it skips the check that hung.
 
