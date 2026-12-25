@@ -4,6 +4,7 @@
  * compute_probe: does a compute shader run on the Wii U? Two dispatches write to the shader export buffer; the CPU reads it back.
  *   T1  ids    64 invocations x 4 groups write their own id
  *   T2  scale  read-only input buffer + uniform block, 8x4 work groups (half a wave)
+ *   D1, D2  diag  dispatches of 4x4 and 1x4 groups: what gl_NumWorkGroups reads and which rows of groups run
  * The log goes to sd:/compute_probe.txt and UDP, one line BEFORE each step, so a hang shows how far it got.
  * At the end the screens are GREEN (both passed) or RED; HOME quits. */
 #include <coreinit/cache.h>
@@ -30,6 +31,7 @@
 #include "compute_gx2.h"
 #include "ids_gsh.h"
 #include "scale_gsh.h"
+#include "diag_gsh.h"
 
 #define SENTINEL 0xDEADBEEFu /* what the output holds before the dispatch */
 
@@ -115,12 +117,13 @@ static int check(const char *name, const uint32_t *out, uint32_t n, uint32_t (*e
 #define IDS_WORDS   256u /* 4 groups of 64 */
 #define SCALE_WIDTH 32u  /* 4 groups of 8 */
 #define SCALE_WORDS 512u /* x 4 groups of 4 rows */
+#define DIAG_WORDS  1280u /* 4 rows of 256 words + the counts; a multiple of 64 words (export buffer alignment) */
 
 static uint32_t expect_ids(uint32_t i)   { return 0xC0DE0000u + i; }
 static uint32_t expect_scale(uint32_t i) { return (i + 7u) * 3u + 1u; }
 
 static int run(const char *name, const Shader *s, uint32_t *export_buf, uint32_t words, uint32_t gx, uint32_t gy,
-               const uint32_t *input, const uint32_t *params, GX2ContextState *ctx, uint32_t (*expected)(uint32_t))
+               const uint32_t *input, const uint32_t *params, GX2ContextState *ctx)
 {
     const uint32_t bytes = words * 4;
     for (uint32_t i = 0; i < words; i++) export_buf[i] = SENTINEL;
@@ -152,7 +155,25 @@ static int run(const char *name, const Shader *s, uint32_t *export_buf, uint32_t
     GX2SetContextState(ctx);
     DCInvalidateRange(export_buf, bytes);
     free(table);
-    return done && check(name, export_buf, words, expected);
+    return done;
+}
+
+/* What the diag shader saw. The exported words are byte-swapped. */
+static void report_diag(const char *name, const uint32_t *out)
+{
+    say("%s: gl_NumWorkGroups read = %08x %08x %08x", name, (unsigned)__builtin_bswap32(out[1024]),
+        (unsigned)__builtin_bswap32(out[1025]), (unsigned)__builtin_bswap32(out[1026]));
+    for (uint32_t row = 0; row < 4; row++) {
+        uint32_t written = 0, first = 0, last = 0;
+        for (uint32_t x = 0; x < 256; x++) {
+            if (out[row * 256 + x] == SENTINEL) continue;
+            uint32_t v = __builtin_bswap32(out[row * 256 + x]);
+            if (!written++) first = v;
+            last = v;
+        }
+        say("%s: row %u: %u words written, first %08x, last %08x", name, (unsigned)row, (unsigned)written, (unsigned)first,
+            (unsigned)last);
+    }
 }
 
 int main(void)
@@ -168,8 +189,8 @@ int main(void)
     GX2SetupContextStateEx(ctx, TRUE);
     GX2SetContextState(ctx);
 
-    Shader ids, scale;
-    uint32_t *out = memalign(GX2_EXPORT_BUFFER_ALIGNMENT, SCALE_WORDS * 4);
+    Shader ids, scale, diag;
+    uint32_t *out = memalign(GX2_EXPORT_BUFFER_ALIGNMENT, DIAG_WORDS * 4);
     uint32_t *input = memalign(GX2_EXPORT_BUFFER_ALIGNMENT, SCALE_WORDS * 4);
     static __attribute__((aligned(GX2_UNIFORM_BLOCK_ALIGNMENT))) uint32_t params[64];
     for (uint32_t i = 0; i < SCALE_WORDS; i++) input[i] = i + 7u;
@@ -179,11 +200,16 @@ int main(void)
     GX2Invalidate(GX2_INVALIDATE_MODE_CPU | GX2_INVALIDATE_MODE_UNIFORM_BLOCK, params, sizeof(params));
 
     int ok1 = 0, ok2 = 0;
-    if (load(ids_gsh, sizeof(ids_gsh), &ids) || load(scale_gsh, sizeof(scale_gsh), &scale)) {
+    if (load(ids_gsh, sizeof(ids_gsh), &ids) || load(scale_gsh, sizeof(scale_gsh), &scale) ||
+        load(diag_gsh, sizeof(diag_gsh), &diag)) {
         say("could not load the shaders");
     } else {
-        ok1 = run("T1", &ids, out, IDS_WORDS, IDS_WORDS / 64, 1, NULL, NULL, ctx, expect_ids);
-        ok2 = run("T2", &scale, out, SCALE_WORDS, SCALE_WIDTH / 8, SCALE_WORDS / SCALE_WIDTH / 4, input, params, ctx, expect_scale);
+        ok1 = run("T1", &ids, out, IDS_WORDS, IDS_WORDS / 64, 1, NULL, NULL, ctx) &&
+              check("T1", out, IDS_WORDS, expect_ids);
+        ok2 = run("T2", &scale, out, SCALE_WORDS, SCALE_WIDTH / 8, SCALE_WORDS / SCALE_WIDTH / 4, input, params, ctx) &&
+              check("T2", out, SCALE_WORDS, expect_scale);
+        if (run("D1", &diag, out, DIAG_WORDS, 4, 4, NULL, NULL, ctx)) report_diag("D1", out);
+        if (run("D2", &diag, out, DIAG_WORDS, 1, 4, NULL, NULL, ctx)) report_diag("D2", out);
     }
     say("result: T1 %s, T2 %s. HOME quits.", ok1 ? "PASS" : "FAIL", ok2 ? "PASS" : "FAIL");
 
