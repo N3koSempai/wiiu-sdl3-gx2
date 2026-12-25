@@ -130,7 +130,9 @@ static int run(const char *name, const Shader *s, uint32_t *export_buf, uint32_t
     DCFlushRange(export_buf, bytes);
     static __attribute__((aligned(GX2_DISPATCH_PARAMS_ALIGNMENT))) GX2DispatchParams dispatch;
     dispatch.groupCountX = gx; dispatch.groupCountY = gy; dispatch.groupCountZ = 1;
-    GX2Invalidate(GX2_INVALIDATE_MODE_CPU, &dispatch, sizeof(dispatch));
+    /* The shader fetches the counts through the texture cache (resource 147): flushing the CPU cache is not enough, the GPU
+     * would keep reading the counts of an earlier dispatch from the same address. */
+    GX2Invalidate(GX2_INVALIDATE_MODE_CPU | GX2_INVALIDATE_MODE_TEXTURE, &dispatch, sizeof(dispatch));
     uint32_t *table = layout_table(words);
 
     say("%s: set compute mode", name);
