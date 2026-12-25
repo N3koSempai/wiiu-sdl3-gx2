@@ -259,6 +259,9 @@ static bool SDLCALL watch(void *ud, SDL_Event *e)
 /* Draws the text screen (results, panels and up to three lines of instructions) and presents it. */
 static void show(const char *l1, const char *l2, const char *l3)
 {
+    if (g_quit) {
+        return;   /* HOME menu closing the app: ProcUI is already shut down */
+    }
     SDL_SetRenderDrawColor(g_soft, 20, 20, 20, 255);
     SDL_RenderClear(g_soft);
     SDL_SetRenderDrawColor(g_soft, 255, 255, 255, 255);
@@ -670,7 +673,15 @@ int main(int argc, char **argv)
         wait_key("Finished. Take a photo.", "Exit with HOME -> close.", "", false);
     }
 done:
-    say("exit");
+    say("exit: quit received");
+    SDL_WaitForGPUIdle(g_dev);
+    say("exit: GPU idle");
+    SDL_ReleaseWindowFromGPUDevice(g_dev, g_win);
+    say("exit: window released");
+    SDL_DestroyGPUDevice(g_dev);
+    say("exit: device destroyed");
+    SDL_DestroyWindow(g_win);
     SDL_Quit();
+    say("exit: SDL_Quit done, returning from main");
     return 0;
 }
