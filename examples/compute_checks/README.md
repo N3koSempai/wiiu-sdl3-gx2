@@ -13,6 +13,10 @@ Seven independent checks of what a compute driver for `SDL_gpu` would need from 
 | 6 | A kernel writes an image, which is copied to a tiled texture |
 | 7 | Shared memory and a barrier inside a 64-lane group |
 
+**Result on a real console (25 Dec 2026): 2 to 7 pass, 1 fails.** Check 1 fails by design of its question: after a dispatch,
+restoring the shader mode and the context state is **not** enough (the draw does nothing); binding the whole graphics state again
+works. A driver must emit its state again after compute.
+
 One bar per check, from the top: green pass, red fail, yellow skipped. The details are in `sd:/compute_checks.txt`.
 If the console hangs, turn it off (hold the power button) and open the app again: it skips the check that hung.
 

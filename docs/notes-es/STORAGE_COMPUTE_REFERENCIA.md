@@ -166,4 +166,14 @@ Método usado: `pdftotext -layout <archivo>.pdf <salida>.txt` y buscar con `grep
 - El export buffer se escribe en **little-endian**.
 - Los contadores del dispatch se leen por la caché de texturas: hay que invalidar `CPU | TEXTURE` sobre `GX2DispatchParams` antes de cada
   dispatch. Con solo `CPU`, el shader leía los de un dispatch anterior en la misma dirección.
-- Sin probar: texturas en compute, escritura de imágenes, memoria compartida, y alternar compute con dibujo dentro de un frame.
+- Lo que quedaba sin probar se comprobó con `compute_checks` (abajo).
+
+## `compute_checks` en consola (25 dic 2026): 6 de 7
+- **Pasan:** dibujar vértices escritos por compute; 3 buffers de escritura en la misma región de export; un kernel que lee la salida de
+  otro; lectura de textura; escritura de imagen RGBA8 (export lineal y `GX2CopySurface` a textura con tiling); memoria compartida y barrera
+  en grupos de 64.
+- **Falla la 1:** tras un dispatch, restaurar modo de shader y context state **no basta** (el dibujo no sale); reemitiendo todo el estado
+  gráfico sí. El driver debe reemitir el estado tras un compute. No se ha aislado qué parte se pierde.
+- **Diseño pendiente para el driver:** lo que escribe compute queda en **little-endian** y lo que sube la CPU en big-endian. Los vértices se
+  leen bien con `GX2_ENDIAN_SWAP_NONE`, pero un kernel que escriba solo parte de un buffer lo dejaría mezclado, y el readback de CPU
+  necesita intercambiar bytes.
