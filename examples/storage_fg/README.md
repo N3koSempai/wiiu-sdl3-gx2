@@ -13,7 +13,8 @@ menu at different points of a frame, and reads the render targets back to check 
 | C5 | Like C3a with a vertex storage buffer (vertex pulling) | 2/2 |
 | C6 | A declared storage buffer slot with nothing bound | 8/8 (black bars: it reads zeros) |
 | C7 | The same with a storage texture, after a draw that bound one | 8+8/8 |
-| C8 | HOME inside a pass with two color targets and a depth buffer, in MEM2 | 4/4 |
+| C8 | HOME inside a pass with two color targets and a depth buffer, in MEM2 (also run without HOME first, as a control) | 4/4 |
+| C9 | C8 without the depth buffer | 4/4 |
 
 The `n/8` of C3 counts the matching bars of the half drawn after HOME; the half drawn before it must match too (all of
 it in C3a, none in C3b).
@@ -37,7 +38,7 @@ the SDL tree.
 
 ## Run
 
-Copy `storage_fg.wuhb` to `sd:/wiiu/apps/` and follow the screen. C1, C6 and C7 run by themselves; A goes on; `+` runs a case
+Copy `storage_fg.wuhb` to `sd:/wiiu/apps/` and follow the screen. C1, C6, C7 and the C8 control run by themselves; A goes on; `+` runs a case
 that needs HOME inside a pass and `-` skips it. After HOME, close the menu and **return to the app** (do not close it).
 
 Every step is appended to `sd:/storage_fg.txt` before it runs, so a hang shows how far it got.
