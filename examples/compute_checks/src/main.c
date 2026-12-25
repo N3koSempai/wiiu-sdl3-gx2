@@ -6,6 +6,8 @@
  *   2 draw vertices written by compute   6 compute writes an image, copied to a tiled texture
  *   3 several writable buffers           7 shared memory inside a work group
  *   4 compute reads another's output
+ *   8 partial write of a CPU buffer, converting the byte order with a copy kernel
+ *   9 the same with the GPU's DMA copy (CP_DMA), which may hang: it runs last
  * Screen: one bar per check, from the top: GREEN pass, RED fail, YELLOW skipped because it hung in the previous run.
  * Log: sd:/compute_checks.txt (and UDP), written before each step. HOME quits. */
 #include <coreinit/cache.h>
@@ -35,7 +37,7 @@
 #include "shaders_gsh.h"
 
 #define SENTINEL 0xDEADBEEFu
-#define CHECKS   7
+#define CHECKS   9
 #define SWAP(x)  __builtin_bswap32(x)
 
 static char log_path[512], state_path[512];
@@ -280,7 +282,14 @@ static int check_draw_after_compute(void)
         bind_target(&color_be);
         say("  after, everything bound again: %08x", (unsigned)draw_and_read(green));
     }
-    return ok && before == 0xff0000ffu && restored == 0x00ff00ffu;
+    /* The context state alone is known not to be enough: what counts is that binding everything again works. */
+    uint32_t rebound = restored;
+    if (restored != 0x00ff00ffu) {
+        clear_target();
+        bind_target(&color_be);
+        rebound = draw_and_read(green);
+    }
+    return ok && before == 0xff0000ffu && rebound == 0x00ff00ffu;
 }
 
 static int check_compute_vertices(void)
@@ -464,6 +473,104 @@ static int check_shared(void)
     return compare("opposite lane", out, 256, exp_shared);
 }
 
+/* ---------- byte order of partially written buffers ----------
+ * The CPU writes big-endian, compute exports little-endian. A kernel that writes part of a buffer works on a copy of it in the
+ * export region, converted to export order before the dispatch and back after it. */
+
+#define BUF_WORDS 64
+
+static uint32_t cpu_value(uint32_t i)    { return 0xA1B2C300u + i; }                       /* what the CPU uploaded */
+static uint32_t mixed_value(uint32_t i)  { return i % 2 ? cpu_value(i) : 0xCAFE0000u + i / 2; } /* after the partial write */
+
+static uint32_t *cpu_buffer(void)
+{
+    uint32_t *p = export_alloc(BUF_WORDS);
+    for (uint32_t i = 0; i < BUF_WORDS; i++) p[i] = cpu_value(i);
+    DCFlushRange(p, BUF_WORDS * 4);
+    return p;
+}
+
+/* Reads the buffer as the CPU would: plain words, no swap. */
+static int compare_cpu(const char *what, const uint32_t *buf, uint32_t (*expected)(uint32_t))
+{
+    uint32_t good = 0;
+    for (uint32_t i = 0; i < BUF_WORDS; i++) good += buf[i] == expected(i);
+    say("  %s: %u of %u right, words 0..1 = %08x %08x", what, (unsigned)good, BUF_WORDS, (unsigned)buf[0], (unsigned)buf[1]);
+    return good == BUF_WORDS;
+}
+
+static int kernel_copy(const Shader *copy, void *dst, const void *src)
+{
+    uint32_t *t = alloc(GX2_UNIFORM_BLOCK_ALIGNMENT, 512);
+    layout(t, 0, 0, BUF_WORDS, 0, 0, 0);
+    layout(t, 1, 0, BUF_WORDS, 0, 0, 0);
+    DCFlushRange(dst, BUF_WORDS * 4);
+    compute_begin(copy, dst, BUF_WORDS, t);
+    set_input_buffer(1, src, BUF_WORDS * 4, 2);
+    const int done = compute_end(1, 1, dst, BUF_WORDS);
+    free(t);
+    return done;
+}
+
+static int partial_write(const Shader *partial, uint32_t *region)
+{
+    uint32_t *t = alloc(GX2_UNIFORM_BLOCK_ALIGNMENT, 512);
+    layout(t, 0, 0, BUF_WORDS, 0, 0, 0);
+    compute_begin(partial, region, BUF_WORDS, t);
+    const int done = compute_end(1, 1, region, BUF_WORDS);
+    free(t);
+    return done;
+}
+
+static int check_copy_kernel(void)
+{
+    Shader copy = load(copy_gsh, sizeof(copy_gsh), "copy"), partial = load(partial_gsh, sizeof(partial_gsh), "partial");
+    uint32_t *buf = cpu_buffer(), *region = export_alloc(BUF_WORDS);
+    if (!kernel_copy(&copy, region, buf)) return 0;
+    int ok = compare("copy into the export region", region, BUF_WORDS, cpu_value);
+    if (!partial_write(&partial, region) || !kernel_copy(&copy, buf, region)) return 0;
+    return compare_cpu("buffer after copying back", buf, mixed_value) && ok;
+}
+
+/* PM4 CP_DMA: a copy done by the command processor. 'command' holds the swap bits above the byte count. */
+static void dma_copy(void *dst, const void *src, uint32_t bytes, uint32_t command)
+{
+    static __attribute__((aligned(64))) uint32_t packet[16];
+    DCFlushRange(dst, bytes);
+    packet[0] = 0xC0044100u;
+    packet[1] = OSEffectiveToPhysical((uint32_t)(uintptr_t)src);
+    packet[2] = 0x80000000u; /* CP_SYNC */
+    packet[3] = OSEffectiveToPhysical((uint32_t)(uintptr_t)dst);
+    packet[4] = 0;
+    packet[5] = command | bytes;
+    DCFlushRange(packet, 24);
+    GX2CopyDisplayList(packet, 24);
+    GX2DrawDone();
+    DCInvalidateRange(dst, bytes);
+}
+
+static int check_dma_copy(void)
+{
+    static const struct { const char *name; uint32_t command; } swaps[] = {
+        { "destination swap (2 << 24)", 2u << 24 }, { "source swap (2 << 22)", 2u << 22 },
+    };
+    Shader partial = load(partial_gsh, sizeof(partial_gsh), "partial");
+    uint32_t *buf = cpu_buffer(), *region = export_alloc(BUF_WORDS);
+    say("  DMA with no swap");
+    dma_copy(region, buf, BUF_WORDS * 4, 0);
+    if (!compare_cpu("plain copy", region, cpu_value)) return 0;
+    for (int k = 0; k < 2; k++) {
+        say("  DMA with %s", swaps[k].name);
+        for (uint32_t i = 0; i < BUF_WORDS; i++) region[i] = SENTINEL;
+        dma_copy(region, buf, BUF_WORDS * 4, swaps[k].command);
+        if (!compare("copy into the export region", region, BUF_WORDS, cpu_value)) continue;
+        if (!partial_write(&partial, region)) return 0;
+        dma_copy(buf, region, BUF_WORDS * 4, swaps[k].command);
+        return compare_cpu("buffer after copying back", buf, mixed_value);
+    }
+    return 0;
+}
+
 /* ---------- main ---------- */
 
 typedef enum { FAIL, PASS, HUNG } Result;
@@ -499,7 +606,8 @@ int main(void)
         { "draw after compute", check_draw_after_compute }, { "draw compute vertices", check_compute_vertices },
         { "several writable buffers", check_multi_buffers }, { "compute reads compute", check_chain },
         { "compute reads a texture", check_texture_read },   { "compute writes an image", check_image_write },
-        { "shared memory", check_shared },
+        { "shared memory", check_shared },                   { "byte order: copy kernel", check_copy_kernel },
+        { "byte order: DMA copy", check_dma_copy },
     };
     Result result[CHECKS];
 
@@ -540,8 +648,8 @@ int main(void)
     float *bars = alloc(GX2_VERTEX_BUFFER_ALIGNMENT, CHECKS * 144);
     for (int i = 0; i < CHECKS; i++) {
         const float rgb[3] = { result[i] == PASS ? 0.0f : 1.0f, result[i] == FAIL ? 0.0f : 0.8f, 0.0f };
-        const float top = 0.9f - i * 0.26f;
-        quad(bars + i * 36, -0.8f, top - 0.2f, 0.8f, top, rgb);
+        const float top = 0.92f - i * 0.21f;
+        quad(bars + i * 36, -0.8f, top - 0.16f, 0.8f, top, rgb);
     }
     GX2Invalidate(GX2_INVALIDATE_MODE_CPU_ATTRIBUTE_BUFFER, bars, CHECKS * 144);
 

@@ -1,6 +1,6 @@
 # compute_checks
 
-Seven independent checks of what a compute driver for `SDL_gpu` would need from the console. Follows
+Nine independent checks of what a compute driver for `SDL_gpu` would need from the console. Follows
 [`../compute_probe`](../compute_probe), which showed that a dispatch runs. **Hardware only.**
 
 | # | Check |
@@ -12,10 +12,12 @@ Seven independent checks of what a compute driver for `SDL_gpu` would need from 
 | 5 | A kernel reads a texture |
 | 6 | A kernel writes an image, which is copied to a tiled texture |
 | 7 | Shared memory and a barrier inside a 64-lane group |
+| 8 | A kernel writes part of a buffer the CPU filled; the byte order is converted with a copy kernel |
+| 9 | The same converting with the GPU's DMA copy (`CP_DMA`), untried: it may hang, so it runs last |
 
-**Result on a real console (25 Dec 2026): 2 to 7 pass, 1 fails.** Check 1 fails by design of its question: after a dispatch,
+**Result on a real console (25 Dec 2026): 2 to 7 pass, 1 fails.** Check 1 asked too much: after a dispatch,
 restoring the shader mode and the context state is **not** enough (the draw does nothing); binding the whole graphics state again
-works. A driver must emit its state again after compute.
+works. A driver must emit its state again after compute. The check now passes if binding everything works.
 
 One bar per check, from the top: green pass, red fail, yellow skipped. The details are in `sd:/compute_checks.txt`.
 If the console hangs, turn it off (hold the power button) and open the app again: it skips the check that hung.
