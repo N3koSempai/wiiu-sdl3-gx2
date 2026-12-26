@@ -226,60 +226,74 @@ static int timestamp_arrives(const char *name, uint32_t event, GX2ContextState *
     return ok;
 }
 
-/* What can be put between the dispatch and the GPU's copy of its output. */
-enum { W_NOTHING, W_MODE_SWITCH, W_WAIT_UNTIL, W_PS_FLUSH, W_FENCE_BOTTOM, W_FENCE_FLUSH, W_CS_FLUSH, W_COUNT };
-static const char *const names[W_COUNT] = { "nothing (control)", "leaving compute mode (what the driver does)",
-                                            "WAIT_UNTIL 3D idle", "PS_PARTIAL_FLUSH", "fence, BOTTOM",
-                                            "fence, BOTTOM_AFTER_FLUSH", "CS_PARTIAL_FLUSH" };
+/* Part 1: what is done after drawing a frame and before entering compute mode. */
+enum { E_NOTHING, E_CONTEXT, E_WAIT_UNTIL, E_PS_FLUSH, E_DRAW_DONE, E_COUNT };
+static const char *const entry_names[E_COUNT] = { "nothing (control)", "own context state", "WAIT_UNTIL 3D idle",
+                                                  "PS_PARTIAL_FLUSH", "GX2DrawDone" };
 
-/* Returns in how many rounds the copy was incomplete. */
-static int gpu_check(int method, GX2ContextState *ctx)
+/* Returns in how many rounds the output was incomplete. */
+static int entry_check(int entry, GX2ContextState *ctx)
 {
     int incomplete = 0;
-    say("%s: running", names[method]);
     for (int r = 0; r < ROUNDS; r++) {
-        const uint32_t seed = 1000u * r + 100u + method, value = ++sequence;
-        int left_compute = 0;
-        clear_fence();
-        start(seed);
-        switch (method) {
-        case W_MODE_SWITCH:
-            leave_compute(ctx);
-            left_compute = 1;
+        const uint32_t seed = 1000u * r + 100u + entry;
+        show(0.0f, 0.0f, 0.5f); /* graphics work, with the context state of WHBGfx left active */
+        switch (entry) {
+        case E_CONTEXT:
+            GX2SetContextState(ctx);
             break;
-        case W_WAIT_UNTIL:
+        case E_WAIT_UNTIL:
             pm4((const uint32_t[]){ 0xC0016800u, 0x10u, (1u << 8) | (1u << 15) }, 3);
             break;
-        case W_PS_FLUSH:
+        case E_PS_FLUSH:
             pm4((const uint32_t[]){ 0xC0004600u, 0x10u | (4u << 8) }, 2);
             break;
-        case W_CS_FLUSH:
-            pm4((const uint32_t[]){ 0xC0004600u, 0x07u | (4u << 8) }, 2);
-            break;
-        case W_FENCE_BOTTOM:
-        case W_FENCE_FLUSH:
-            GX2SubmitUserTimeStamp((uint64_t *)(void *)fence, value,
-                                   method == W_FENCE_BOTTOM ? PIPE_BOTTOM : PIPE_BOTTOM_AFTER_FLUSH, FALSE);
-            GX2SetGPUFence(&fence[fence_word], 0xFFFFFFFFu, GX2_COMPARE_FUNC_GEQUAL, value);
+        case E_DRAW_DONE:
+            GX2DrawDone();
             break;
         }
+        start(seed);
         GX2Invalidate(GX2_INVALIDATE_MODE_EXPORT_BUFFER, export_buf, BYTES);
+        GX2DrawDone();
+        const uint32_t bad = wrong_in_source(seed);
+        leave_compute(ctx);
+        GX2DrawDone();
+        say("after drawing, %s: round %d: %u words wrong", entry_names[entry], r, (unsigned)bad);
+        incomplete += bad != 0;
+    }
+    return incomplete;
+}
+
+/* Part 2: what is between the dispatch and the GPU's copy of its output, entering compute mode from an idle GPU. */
+enum { X_NOTHING, X_INVALIDATE, X_FENCE, X_COUNT };
+static const char *const exit_names[X_COUNT] = { "nothing at all", "export buffer invalidate only", "fence and invalidate" };
+
+static int exit_check(int method, GX2ContextState *ctx)
+{
+    int incomplete = 0;
+    for (int r = 0; r < ROUNDS; r++) {
+        const uint32_t seed = 1000u * r + 200u + method, value = ++sequence;
+        clear_fence();
+        GX2SetContextState(ctx);
+        GX2DrawDone();
+        start(seed);
+        if (method == X_FENCE) {
+            GX2SubmitUserTimeStamp((uint64_t *)(void *)fence, value, PIPE_BOTTOM_AFTER_FLUSH, FALSE);
+            GX2SetGPUFence(&fence[fence_word], 0xFFFFFFFFu, GX2_COMPARE_FUNC_GEQUAL, value);
+        }
+        if (method != X_NOTHING) GX2Invalidate(GX2_INVALIDATE_MODE_EXPORT_BUFFER, export_buf, BYTES);
         dma_copy(copy_buf, export_buf, BYTES);
         GX2DrawDone();
         DCInvalidateRange(copy_buf, BYTES);
         uint32_t bad = 0; /* the copy is big-endian */
         for (uint32_t i = 0; i < WORDS; i++) bad += copy_buf[i] != (i + seed) * lcg_mul + lcg_add;
-        /* is what was missing late, or lost? */
-        const uint32_t now = wrong_in_source(seed);
-        OSSleepTicks(OSMillisecondsToTicks(500));
+        const uint32_t source = wrong_in_source(seed);
+        leave_compute(ctx);
         GX2DrawDone();
-        const uint32_t later = wrong_in_source(seed);
-        if (!left_compute) leave_compute(ctx);
-        say("%s: round %d: %u words wrong in the copy; in the source %u after GX2DrawDone, %u 500 ms later", names[method], r,
-            (unsigned)bad, (unsigned)now, (unsigned)later);
+        say("copy, %s: round %d: %u words wrong in the copy, %u in the source", exit_names[method], r, (unsigned)bad,
+            (unsigned)source);
         incomplete += bad != 0;
     }
-    say("%s: copy incomplete in %d of %d rounds", names[method], incomplete, ROUNDS);
     return incomplete;
 }
 
@@ -314,29 +328,27 @@ int main(void)
     if (!export_buf || !copy_buf || load()) {
         say("could not set up");
     } else {
-        int result[W_COUNT], good = 0;
+        int in[E_COUNT], out[X_COUNT], fixed = 0;
         measure(ctx);
-        const int bottom = timestamp_arrives("timestamp BOTTOM", PIPE_BOTTOM, ctx);
-        const int word = fence_word;
         const int flushed = timestamp_arrives("timestamp BOTTOM_AFTER_FLUSH", PIPE_BOTTOM_AFTER_FLUSH, ctx);
-        const int word_flushed = fence_word;
-        for (int m = 0; m < W_COUNT; m++) {
-            result[m] = -1;
-            /* never tell the GPU to wait for a timestamp that does not arrive */
-            if ((m == W_FENCE_BOTTOM && !bottom) || (m == W_FENCE_FLUSH && !flushed)) continue;
-            fence_word = m == W_FENCE_BOTTOM ? word : word_flushed;
-            show(0.0f, 0.0f, 0.5f);
-            result[m] = gpu_check(m, ctx);
-            if (m != W_NOTHING && result[m] == 0) good++;
+        const int word = fence_word;
+        for (int e = 0; e < E_COUNT; e++) {
+            in[e] = entry_check(e, ctx);
+            if (e != E_NOTHING && in[e] == 0) fixed++;
         }
-        for (int m = 0; m < W_COUNT; m++) say("summary: %s: %d of %d rounds incomplete", names[m], result[m], ROUNDS);
-        if (good) {
-            red = result[W_NOTHING] > 0 ? 0.0f : 0.6f;
+        fence_word = word;
+        for (int x = 0; x < X_COUNT; x++) {
+            out[x] = (x == X_FENCE && !flushed) ? -1 : exit_check(x, ctx);
+        }
+        for (int e = 0; e < E_COUNT; e++) say("summary: after drawing, %s: %d of %d incomplete", entry_names[e], in[e], ROUNDS);
+        for (int x = 0; x < X_COUNT; x++) say("summary: copy, %s: %d of %d incomplete", exit_names[x], out[x], ROUNDS);
+        if (fixed) {
+            red = in[E_NOTHING] > 0 ? 0.0f : 0.6f;
             green = 0.5f;
         }
-        say("=== %s", !good ? "FAIL: nothing made the copy wait"
-                      : result[W_NOTHING] > 0 ? "PASS: something waits, and the control fails"
-                                              : "INCONCLUSIVE: the control was complete too");
+        say("=== %s", !fixed ? "FAIL: nothing fixes compute after drawing"
+                      : in[E_NOTHING] > 0 ? "PASS: the loss is reproduced and something fixes it"
+                                          : "INCONCLUSIVE: the control did not lose anything");
     }
     say("done. HOME quits.");
 

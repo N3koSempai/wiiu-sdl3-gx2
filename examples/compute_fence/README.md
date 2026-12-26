@@ -1,17 +1,19 @@
 # compute_fence
 
-What makes the GPU wait for a compute dispatch before it copies the output? Raw GX2, no SDL. A long kernel writes 256 Ki words to
-the export buffer; right after the dispatch the command processor copies them (`CP_DMA`), with one of these in between:
+Compute on the console: what a dispatch needs before and after it. Raw GX2, no SDL. A long kernel writes 256 Ki words to the
+export buffer.
 
-nothing (control), leaving compute mode (what the driver does), `WAIT_UNTIL`, `PS_PARTIAL_FLUSH`, an end-of-pipe timestamp plus
-`GX2SetGPUFence` (with `BOTTOM` and with `BOTTOM_AFTER_FLUSH`), and `CS_PARTIAL_FLUSH` (last: it may hang).
+1. **Entering compute after drawing.** A frame is drawn and then, before the dispatch: nothing (control), the app's own context
+   state, `WAIT_UNTIL`, `PS_PARTIAL_FLUSH` or `GX2DrawDone`.
+2. **Copying the output** (`CP_DMA`), from an idle GPU: with nothing in between, with the export buffer invalidate, and with an
+   end-of-pipe fence (`GX2SubmitUserTimeStamp` + `GX2SetGPUFence`) plus the invalidate.
 
-For each, the log says how much of the copy was missing and whether the source was only late or the data was lost. It first
-measures how long a dispatch takes and checks that the timestamps arrive. GREEN: something waits and the control fails.
-YELLOW: something was complete, but the control too. RED: nothing waited. Log: `sd:/compute_fence.txt`.
+GREEN: something fixes part 1 and the control loses data. YELLOW: fixed, but the control lost nothing. RED: nothing fixes it.
+Log: `sd:/compute_fence.txt`.
 
-The first run of an earlier version on the console: a `TOP` timestamp appears while the kernel is still running, and after a
-`BOTTOM_AFTER_FLUSH` timestamp 3/4 of the output was still missing even after `GX2DrawDone`.
+Earlier runs on the console: the first dispatch after a drawn frame lost 3/4 of its output (still missing 500 ms later), with
+every way of waiting after the dispatch; later dispatches were complete, also with nothing but the invalidate before the copy.
+`CS_PARTIAL_FLUSH` broke the following dispatches. A `TOP` timestamp appears while the kernel is still running.
 
 The `GX2SubmitUserTimeStamp` and `GX2SetGPUFence` signatures are not in the wut headers; they come from the Cemu and decaf-emu
 reimplementations of GX2.
