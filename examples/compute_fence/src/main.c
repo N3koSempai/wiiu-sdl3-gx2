@@ -5,6 +5,7 @@
  * Screens: blue while working, then GREEN / YELLOW / RED. Log: sd:/compute_fence.txt, written before each step. HOME quits. */
 #include <coreinit/cache.h>
 #include <coreinit/memorymap.h>
+#include <coreinit/thread.h>
 #include <coreinit/time.h>
 #include <gx2/displaylist.h>
 #include <gx2/draw.h>
@@ -28,7 +29,7 @@
 #include "lcg_gsh.h"
 
 /* Exported by gx2.rpl (and libwut.a) but not declared by the wut headers. */
-#define PIPE_TOP                0u
+#define PIPE_BOTTOM             1u
 #define PIPE_BOTTOM_AFTER_FLUSH 2u
 void GX2SubmitUserTimeStamp(uint64_t *out, uint64_t value, uint32_t pipeEvent, BOOL interrupt);
 void GX2SetGPUFence(uint32_t *memory, uint32_t mask, GX2CompareFunction op, uint32_t value);
@@ -36,7 +37,7 @@ void GX2SetGPUFence(uint32_t *memory, uint32_t mask, GX2CompareFunction op, uint
 #define WORDS    (256u * 1024u)
 #define BYTES    (WORDS * 4u) /* below the 2 MB limit of one CP_DMA */
 #define ITERS    512u
-#define ROUNDS   8
+#define ROUNDS   4
 #define SENTINEL 0xDEADBEEFu
 
 static char log_path[512];
@@ -155,35 +156,6 @@ static int arrived(uint32_t value)
     return 0;
 }
 
-/* A and B: the CPU looks as soon as the timestamp of the given pipeline event appears. */
-static int cpu_check(const char *name, uint32_t event, GX2ContextState *ctx)
-{
-    int incomplete = 0;
-    say("%s: running", name);
-    for (int r = 0; r < ROUNDS; r++) {
-        const uint32_t seed = 1000u * r + event + 1u, value = ++sequence;
-        clear_fence();
-        start(seed);
-        const OSTime t0 = OSGetTime();
-        GX2SubmitUserTimeStamp((uint64_t *)(void *)fence, value, event, FALSE);
-        GX2Flush();
-        const int ok = arrived(value);
-        const uint32_t us = (uint32_t)OSTicksToMicroseconds(OSGetTime() - t0);
-        DCInvalidateRange(export_buf, BYTES);
-        const uint32_t bad = unfinished(export_buf, seed, 64);
-        GX2DrawDone();
-        DCInvalidateRange(export_buf, BYTES);
-        const uint32_t after = unfinished(export_buf, seed, 1);
-        leave_compute(ctx);
-        say("%s: round %d: timestamp after %u us, %u of %u samples unfinished; %u words wrong after GX2DrawDone", name, r,
-            (unsigned)us, (unsigned)bad, (unsigned)(WORDS / 64u), (unsigned)after);
-        if (!ok || after) return -1;
-        incomplete += bad != 0;
-    }
-    say("%s: unfinished in %d of %d rounds", name, incomplete, ROUNDS);
-    return incomplete;
-}
-
 /* PM4 CP_DMA: the command processor copies, swapping to big-endian, and goes on when the copy is done (CP_SYNC). */
 static void dma_copy(void *dst, const void *src, uint32_t bytes)
 {
@@ -198,35 +170,116 @@ static void dma_copy(void *dst, const void *src, uint32_t bytes)
     GX2CopyDisplayList(packet, 24);
 }
 
-/* C1 and C2: the GPU copies the output right after the dispatch, with or without the fence in between. */
-static int gpu_check(const char *name, int use_fence, GX2ContextState *ctx)
+static void pm4(const uint32_t *words, uint32_t count)
+{
+    static __attribute__((aligned(64))) uint32_t packet[16];
+    memcpy(packet, words, count * 4u);
+    DCFlushRange(packet, count * 4u);
+    GX2CopyDisplayList(packet, count * 4u);
+}
+
+static uint32_t wrong_in_source(uint32_t seed)
+{
+    DCInvalidateRange(export_buf, BYTES);
+    return unfinished(export_buf, seed, 1);
+}
+
+/* How long one dispatch really takes: the CPU samples the output until all of it is there. */
+static void measure(GX2ContextState *ctx)
+{
+    for (int r = 0; r < 3; r++) {
+        const uint32_t seed = 7000u + r;
+        start(seed);
+        const OSTime t0 = OSGetTime();
+        GX2Flush();
+        uint32_t left;
+        do {
+            DCInvalidateRange(export_buf, BYTES);
+            left = unfinished(export_buf, seed, 64);
+        } while (left && OSGetTime() - t0 < OSSecondsToTicks(3));
+        say("dispatch %d: all samples written after %u ms (%u left)", r, (unsigned)OSTicksToMilliseconds(OSGetTime() - t0),
+            (unsigned)left);
+        GX2DrawDone();
+        leave_compute(ctx);
+    }
+}
+
+/* The CPU waits for a timestamp of the given event, so that the GPU is only told to wait for one that does arrive. */
+static int timestamp_arrives(const char *name, uint32_t event, GX2ContextState *ctx)
+{
+    const uint32_t seed = 8000u + event, value = ++sequence;
+    clear_fence();
+    start(seed);
+    const OSTime t0 = OSGetTime();
+    GX2SubmitUserTimeStamp((uint64_t *)(void *)fence, value, event, FALSE);
+    GX2Flush();
+    const int ok = arrived(value);
+    const uint32_t us = (uint32_t)OSTicksToMicroseconds(OSGetTime() - t0);
+    DCInvalidateRange(export_buf, BYTES);
+    const uint32_t left = unfinished(export_buf, seed, 64);
+    OSSleepTicks(OSMillisecondsToTicks(500));
+    GX2DrawDone();
+    const uint32_t lost = wrong_in_source(seed);
+    leave_compute(ctx);
+    say("%s: %s after %u us, %u of %u samples unfinished then, %u words wrong 500 ms later", name,
+        ok ? "arrived" : "never arrived", (unsigned)us, (unsigned)left, (unsigned)(WORDS / 64u), (unsigned)lost);
+    return ok;
+}
+
+/* What can be put between the dispatch and the GPU's copy of its output. */
+enum { W_NOTHING, W_MODE_SWITCH, W_WAIT_UNTIL, W_PS_FLUSH, W_FENCE_BOTTOM, W_FENCE_FLUSH, W_CS_FLUSH, W_COUNT };
+static const char *const names[W_COUNT] = { "nothing (control)", "leaving compute mode (what the driver does)",
+                                            "WAIT_UNTIL 3D idle", "PS_PARTIAL_FLUSH", "fence, BOTTOM",
+                                            "fence, BOTTOM_AFTER_FLUSH", "CS_PARTIAL_FLUSH" };
+
+/* Returns in how many rounds the copy was incomplete. */
+static int gpu_check(int method, GX2ContextState *ctx)
 {
     int incomplete = 0;
-    say("%s: running", name);
+    say("%s: running", names[method]);
     for (int r = 0; r < ROUNDS; r++) {
-        const uint32_t seed = 1000u * r + 100u + use_fence, value = ++sequence;
+        const uint32_t seed = 1000u * r + 100u + method, value = ++sequence;
+        int left_compute = 0;
         clear_fence();
         start(seed);
-        if (use_fence) {
-            GX2SubmitUserTimeStamp((uint64_t *)(void *)fence, value, PIPE_BOTTOM_AFTER_FLUSH, FALSE);
+        switch (method) {
+        case W_MODE_SWITCH:
+            leave_compute(ctx);
+            left_compute = 1;
+            break;
+        case W_WAIT_UNTIL:
+            pm4((const uint32_t[]){ 0xC0016800u, 0x10u, (1u << 8) | (1u << 15) }, 3);
+            break;
+        case W_PS_FLUSH:
+            pm4((const uint32_t[]){ 0xC0004600u, 0x10u | (4u << 8) }, 2);
+            break;
+        case W_CS_FLUSH:
+            pm4((const uint32_t[]){ 0xC0004600u, 0x07u | (4u << 8) }, 2);
+            break;
+        case W_FENCE_BOTTOM:
+        case W_FENCE_FLUSH:
+            GX2SubmitUserTimeStamp((uint64_t *)(void *)fence, value,
+                                   method == W_FENCE_BOTTOM ? PIPE_BOTTOM : PIPE_BOTTOM_AFTER_FLUSH, FALSE);
             GX2SetGPUFence(&fence[fence_word], 0xFFFFFFFFu, GX2_COMPARE_FUNC_GEQUAL, value);
+            break;
         }
         GX2Invalidate(GX2_INVALIDATE_MODE_EXPORT_BUFFER, export_buf, BYTES);
         dma_copy(copy_buf, export_buf, BYTES);
         GX2DrawDone();
         DCInvalidateRange(copy_buf, BYTES);
-        /* the copy is big-endian */
-        uint32_t bad = 0;
+        uint32_t bad = 0; /* the copy is big-endian */
         for (uint32_t i = 0; i < WORDS; i++) bad += copy_buf[i] != (i + seed) * lcg_mul + lcg_add;
-        DCInvalidateRange(export_buf, BYTES);
-        const uint32_t after = unfinished(export_buf, seed, 1);
-        leave_compute(ctx);
-        say("%s: round %d: %u words wrong in the copy, %u in the source after GX2DrawDone", name, r, (unsigned)bad,
-            (unsigned)after);
-        if (after) return -1;
+        /* is what was missing late, or lost? */
+        const uint32_t now = wrong_in_source(seed);
+        OSSleepTicks(OSMillisecondsToTicks(500));
+        GX2DrawDone();
+        const uint32_t later = wrong_in_source(seed);
+        if (!left_compute) leave_compute(ctx);
+        say("%s: round %d: %u words wrong in the copy; in the source %u after GX2DrawDone, %u 500 ms later", names[method], r,
+            (unsigned)bad, (unsigned)now, (unsigned)later);
         incomplete += bad != 0;
     }
-    say("%s: unfinished in %d of %d rounds", name, incomplete, ROUNDS);
+    say("%s: copy incomplete in %d of %d rounds", names[method], incomplete, ROUNDS);
     return incomplete;
 }
 
@@ -257,28 +310,33 @@ int main(void)
         lcg_add = lcg_add * 1664525u + 1013904223u;
     }
 
-    int a = -1, b = -1, c1 = -1, c2 = -1;
+    float red = 0.6f, green = 0.0f;
     if (!export_buf || !copy_buf || load()) {
         say("could not set up");
     } else {
-        a = cpu_check("A control, TOP", PIPE_TOP, ctx);
-        show(0.0f, 0.0f, 0.5f);
-        if (a >= 0) b = cpu_check("B BOTTOM_AFTER_FLUSH", PIPE_BOTTOM_AFTER_FLUSH, ctx);
-        show(0.0f, 0.0f, 0.5f);
-        /* the fence waits for a timestamp: only if timestamps do arrive (B), or the GPU would wait for ever */
-        if (b >= 0) c1 = gpu_check("C1 control, copy without fence", 0, ctx);
-        show(0.0f, 0.0f, 0.5f);
-        if (c1 >= 0) c2 = gpu_check("C2 copy after the fence", 1, ctx);
-    }
-    float red = 0.6f, green = 0.0f;
-    if (b == 0 && c2 == 0) {
-        const int conclusive = a > 0 && c1 > 0;
-        red = conclusive ? 0.0f : 0.6f;
-        green = 0.5f;
-        say(conclusive ? "=== PASS: the fence waits for compute, and both controls fail without it"
-                       : "=== INCONCLUSIVE: complete, but a control saw complete output too");
-    } else {
-        say("=== FAIL: A %d, B %d, C1 %d, C2 %d (rounds unfinished, -1 = not run or broken)", a, b, c1, c2);
+        int result[W_COUNT], good = 0;
+        measure(ctx);
+        const int bottom = timestamp_arrives("timestamp BOTTOM", PIPE_BOTTOM, ctx);
+        const int word = fence_word;
+        const int flushed = timestamp_arrives("timestamp BOTTOM_AFTER_FLUSH", PIPE_BOTTOM_AFTER_FLUSH, ctx);
+        const int word_flushed = fence_word;
+        for (int m = 0; m < W_COUNT; m++) {
+            result[m] = -1;
+            /* never tell the GPU to wait for a timestamp that does not arrive */
+            if ((m == W_FENCE_BOTTOM && !bottom) || (m == W_FENCE_FLUSH && !flushed)) continue;
+            fence_word = m == W_FENCE_BOTTOM ? word : word_flushed;
+            show(0.0f, 0.0f, 0.5f);
+            result[m] = gpu_check(m, ctx);
+            if (m != W_NOTHING && result[m] == 0) good++;
+        }
+        for (int m = 0; m < W_COUNT; m++) say("summary: %s: %d of %d rounds incomplete", names[m], result[m], ROUNDS);
+        if (good) {
+            red = result[W_NOTHING] > 0 ? 0.0f : 0.6f;
+            green = 0.5f;
+        }
+        say("=== %s", !good ? "FAIL: nothing made the copy wait"
+                      : result[W_NOTHING] > 0 ? "PASS: something waits, and the control fails"
+                                              : "INCONCLUSIVE: the control was complete too");
     }
     say("done. HOME quits.");
 
