@@ -18,3 +18,10 @@ cmake --build workspace/compute_apps_build
 ```
 
 `src/col_gsh.h` is the color shader of SDL's `test/wiiu/gpu_suite`.
+
+## compute_bench
+Milliseconds per frame with 1, 4, 16 and 64 dispatches, split in passes or merged in one, with every result verified. Built also
+with `-DBENCH_OLD=ON` against a driver that still has the `SDL_GPU_GX2_COMPUTE_SYNC` hint, to compare.
+
+The hint and its modes are gone from the current driver: `compute_stress` and `compute_spritebatch` set it, and there it now has
+no effect.
