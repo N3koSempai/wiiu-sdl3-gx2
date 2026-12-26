@@ -21,7 +21,9 @@ Fuentes: [R700] *R700-Family Instruction Set Architecture* (https://www.amd.com/
 - Arrays constantes (C23, C24). No era un fallo del compilador: CafeGLSL los deja en la tabla `initialValues` y el
   bloque `__cafe_loose_uniforms`, que carga el driver. Un parche local mueve
   ese bloque al slot 14 para dejar libre `binding = 0`. No se manda PR a CafeGLSL (decisión del responsable).
-  El parche cubre las tres etapas y deja el bloque en el slot 14 (C30, C31). Parche: `tools/cafeglsl-wiiu-uniform-slot.patch`.
+  El parche cubre las tres etapas y deja el bloque en el slot 14 (C30, C31). Parche: `tools/cafeglsl-wiiu.patch`.
+- Storage textures escribibles en los diez formatos que SDL garantiza (C32–C36 añaden RGBA8 SNORM/UINT/INT y RGBA16
+  UINT/INT con el mismo parche). Fuera: `R8`, `RG8`, `R16F` (el compilador los admite, pero exigen conversión por GPU).
 - Array constante de 256 elementos (C25) y escritura en `RG16F`, `RG32F`, `R32_UINT`, `RGBA32_UINT` (C26–C29).
 
 ## Limitación declarada de la plataforma
