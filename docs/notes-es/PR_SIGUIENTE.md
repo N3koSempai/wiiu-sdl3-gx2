@@ -1,6 +1,6 @@
-# Próximo PR a `dborth/SDL` (rama `wut-port`): preparado en local
+# Próximo PR a `dborth/SDL` (rama `wut-port`)
 
-**Sin push ni PR hasta que el responsable lo confirme.**
+**Rama subida al fork el 26 dic. PR sin abrir: lo abre el responsable desde la web.**
 
 ## Rama
 `gx2-compute` en el fork (`SDL-wut-port-gx2`), cuatro commits sobre `5b5710c` (sigue siendo `upstream/wut-port` el 26 dic):
