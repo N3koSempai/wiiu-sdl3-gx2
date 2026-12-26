@@ -3,13 +3,14 @@
 **Rama subida al fork el 26 dic. PR sin abrir: lo abre el responsable desde la web.**
 
 ## Rama
-`gx2-compute` en el fork (`SDL-wut-port-gx2`), cinco commits sobre `5b5710c` (sigue siendo `upstream/wut-port` el 26 dic):
+`gx2-compute` en el fork (`SDL-wut-port-gx2`), siete commits sobre `5b5710c` (sigue siendo `upstream/wut-port` el 26 dic):
 
 1. `build-scripts/wiiu`: `computec`, compilación de CafeGLSL fijada a un commit y nuestro parche.
 2. `gpu/gx2`: compute, draw y dispatch indirectos, arrays constantes, formatos de storage.
 3. `gpu_suite`: tests.
 4. `docs/wiiu`: la memoria compartida sí está probada (C21).
 5. `docs/wiiu`: orden de los binding y límites de las textures escribibles.
+6. y 7. `gpu/gx2`: las texturas 3D se escriben enteras; tests de mips, capas y caras (`C37`–`C49`).
 
 Alcance cerrado: no habrá una tercera función; el PR ya es grande (incluye los formatos de storage ampliados).
 
@@ -55,8 +56,8 @@ Up to 16 resources per pipeline.
 - Indirect arguments are read by the CPU: if compute wrote them, the CPU waits for the GPU at that point.
 - A kernel cannot read what it writes, and simultaneous read/write storage textures are not supported. No atomics.
 - Shared memory works only in work groups of up to 64 invocations, each writing its own entry.
-- Writable storage textures were tested on 2D textures, first mip level only. Mip levels, array layers and cube faces are
-  untested. In a 3D texture a dispatch can write only the one slice given by `layer`.
+- Writable storage textures work on mip levels, array layers and cube faces. A 3D texture is bound as a whole volume, copied
+  slice by slice. Cube array textures are not supported by the driver at all.
 - 8 and 16-bit values packed into a `uint` by a shader come out big-endian; the README shows how to swap them in the shader.
 - Cemu does not execute compute.
 
@@ -72,6 +73,6 @@ struct adapted from [lousyphreak/wut](https://github.com/lousyphreak/wut) (zlib 
 compute blocks of the `.gsh` itself, as wut only loads graphics ones.
 
 ### Testing
-`test/wiiu/gpu_suite` on a real Wii U: 133 results, 0 failed, 0 skipped. That includes the graphics tests it already had.
-The new tests are in `src/scenes_compute.c`; most of the added files are their shaders and generated headers. The suite now
+`test/wiiu/gpu_suite` on a real Wii U: 146 results, 0 failed, 0 skipped. That includes the graphics tests it already had.
+The new tests are in `src/scenes_compute.c` and `src/scenes_subres.c`; most of the added files are their shaders and generated headers. The suite now
 also writes its results to `gpu_suite.txt` on the SD card, so a hang shows which scene was running.

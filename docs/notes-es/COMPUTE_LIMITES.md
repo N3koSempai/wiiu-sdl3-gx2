@@ -64,3 +64,5 @@ Rama local `gx2-compute-subres` del fork (escenas `S01`–`S14`), sobre el códi
   contempla escribir el volumen entero. Arreglo probable en el driver: copia intermedia con profundidad y copiar cada slice.
 - **S10, no es de compute:** los cube arrays no están soportados (ya en `wut-port`, da error claro al crear la textura), aunque
   `SDL_GPUTextureSupportsFormat` responde que sí.
+- **Arreglado el 26 dic:** una textura 3D se escribe como volumen completo, copiando slice a slice (igual que Vulkan y D3D12, donde
+  su única capa es la 0). `gpu_suite` `C37`–`C49` pasan en consola.
