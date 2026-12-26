@@ -5,7 +5,7 @@
 ## Estado
 | # | Función | Rama | Estado |
 |---|---|---|---|
-| 1 | Compute en el driver GX2 | `gx2-compute` (local) | Lista: `gpu_suite` 114/0 en consola |
+| 1 | Compute en el driver GX2 | `gx2-compute` (local) | Lista: `gpu_suite` 121/0 en consola |
 | 2 | Draw y dispatch indirectos | `gx2-compute` (local) | Lista: C18–C22 pasan en consola |
 | 3 | Por decidir | | |
 
@@ -29,12 +29,12 @@ buffers and textures. Until now these calls returned "not supported".
 processor copies the resource in (`CP_DMA`, swapping to the export byte order), dispatches, and copies it back. The export
 buffer invalidate is the only barrier needed; the CPU does not wait for compute unless it touches a buffer compute is using.
 
-**Limits** (details in `docs/README-wiiu.md`): indirect draws and dispatches read their arguments on the CPU, no atomics, no constant arrays indexed at run time, a kernel cannot read what it writes, shared
+**Limits** (details in `docs/README-wiiu.md`): indirect draws and dispatches read their arguments on the CPU, no atomics, a kernel cannot read what it writes, shared
 memory untested, packed 8 and 16-bit data comes out big-endian, Cemu does not execute compute.
 
-**Shaders** need `CompileComputeShader()` from the `wiiu` branch of lousyphreak/CafeGLSL, which is experimental. `build-scripts/wiiu/build-computec.sh` builds the compiler.
+**Shaders** need `CompileComputeShader()` from the `wiiu` branch of lousyphreak/CafeGLSL, which is experimental (pinned commit plus a small patch of ours). `build-scripts/wiiu/build-computec.sh` builds the compiler.
 
-**Testing.** `test/wiiu/gpu_suite` on a real console: 114 results, 0 failed, 0 skipped, including long kernels consumed by
+**Testing.** `test/wiiu/gpu_suite` on a real console: 121 results, 0 failed, 0 skipped, including long kernels consumed by
 another dispatch, a CPU upload and a draw, and a draw / compute / draw post-process in one command buffer.
 
 *(Añadir la declaración de uso de IA con la misma fórmula que en el PR anterior.)*

@@ -16,8 +16,11 @@ Fuentes: [R700] *R700-Family Instruction Set Architecture* (https://www.amd.com/
 |---|---|
 | Datos empaquetados de 8/16 bits en big-endian | Invertir los bytes en el shader; valorar una property del buffer en el driver |
 | Un kernel no lee lo que escribe | Investigar: [R700] §3.4.3 habla de lecturas con `MEM_EXPORT`, pero la tabla del campo `TYPE` las limita a scratch y reduction. Requiere tocar CafeGLSL y probar en consola |
-| Arrays constantes indexados en ejecución dan valores erróneos (consola: 2/8, leyó `0x3f800000`) | Causa probable, sin comprobar: CafeGLSL los lleva a datos que el `.gsh` no incluye. Arreglo en el compilador |
 
 ## Resueltos (25 dic, consola: C18–C22 pasan)
 - Draw y dispatch indirectos, también con argumentos escritos por compute (la CPU espera a la GPU).
 - Memoria compartida y barrera en grupo de 64, a través del driver.
+- Arrays constantes (C23, C24). No era un fallo del compilador: CafeGLSL los deja en la tabla `initialValues` y el
+  bloque `__cafe_loose_uniforms`, que carga el driver. Un parche local (`tools/cafeglsl-wiiu-compute-slot.patch`) mueve
+  ese bloque al slot 14 en compute para dejar libre `binding = 0`. No se manda PR a CafeGLSL (decisión del responsable).
+  Sin comprobar en vertex/fragment compilados con la rama `wiiu`.

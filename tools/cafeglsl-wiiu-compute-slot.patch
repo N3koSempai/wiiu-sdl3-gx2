@@ -1,0 +1,90 @@
+diff --git a/cafecompiler/cafe_compiler.cpp b/cafecompiler/cafe_compiler.cpp
+index ac6a9a2..6048d57 100644
+--- a/cafecompiler/cafe_compiler.cpp
++++ b/cafecompiler/cafe_compiler.cpp
+@@ -56,6 +56,9 @@ constexpr unsigned kMaxReadonlyBuffers = 16;
+ constexpr unsigned kLatteResourceBase = 0x80;
+ constexpr const char *kDefaultUniformBlockName = "__cafe_loose_uniforms";
+ constexpr unsigned kDefaultUniformBlockBinding = 0;
++/* Compute only: the non-block uniforms (hidden constant tables among them) take a bank out of the application's way, so that
++ * uniform block binding 0 stays usable. */
++constexpr unsigned kComputeDefaultUniformBlockBinding = 14;
+ 
+ struct UniformBlockInfo {
+    std::string name;
+@@ -260,6 +263,7 @@ static const char *BlockInterfaceName(const nir_variable *variable)
+ static bool AssignUniformBlockBindings(nir_shader *nir,
+                                        gl_program *program,
+                                        bool reserve_default_block,
++                                       unsigned default_binding,
+                                        std::string &diagnostics)
+ {
+    const unsigned num_blocks = program->info.num_ubos;
+@@ -267,7 +271,7 @@ static bool AssignUniformBlockBindings(nir_shader *nir,
+    std::array<bool, kMaxUniformBlocks> used{};
+ 
+    if (reserve_default_block)
+-      used[kDefaultUniformBlockBinding] = true;
++      used[default_binding] = true;
+ 
+    nir_foreach_variable_with_modes(variable, nir, nir_var_mem_ubo) {
+       const char *name = BlockInterfaceName(variable);
+@@ -284,9 +288,9 @@ static bool AssignUniformBlockBindings(nir_shader *nir,
+             return false;
+          }
+          if (used[block->Binding]) {
+-            diagnostics = block->Binding == kDefaultUniformBlockBinding ?
+-               "Uniform block binding 0 is reserved for non-block uniforms in "
+-               "shaders that also use uniform blocks" :
++            diagnostics = reserve_default_block && block->Binding == default_binding ?
++               "Uniform block binding " + std::to_string(default_binding) +
++               " is reserved for non-block uniforms in shaders that also use uniform blocks" :
+                "Overlapping explicit uniform block bindings";
+             return false;
+          }
+@@ -707,7 +711,8 @@ static bool BuildReflection(gl_shader_program *shader_program,
+       const uint32_t size = program->Parameters ?
+          ((program->Parameters->NumParameterValues + 3) & ~3u) * sizeof(uint32_t) : 0;
+       reflection.blocks.push_back(
+-         {kDefaultUniformBlockName, kDefaultUniformBlockBinding, size});
++         {kDefaultUniformBlockName,
++          stage == MESA_SHADER_COMPUTE ? kComputeDefaultUniformBlockBinding : kDefaultUniformBlockBinding, size});
+       for (UniformInfo &uniform : reflection.uniforms) {
+          if (uniform.block < 0)
+             uniform.block = loose_block;
+@@ -1450,8 +1455,11 @@ bool CafeCompiler::PrepareNir(CompileState &state, std::string &diagnostics)
+       state.program->Parameters->NumParameterValues != 0 &&
+       state.program->info.num_ubos != 0;
+ 
++   const unsigned default_binding = state.stage == MESA_SHADER_COMPUTE ?
++      kComputeDefaultUniformBlockBinding : kDefaultUniformBlockBinding;
++
+    if (!AssignUniformBlockBindings(state.nir, state.program,
+-                                   reserve_default_block, diagnostics))
++                                   reserve_default_block, default_binding, diagnostics))
+       return false;
+ 
+    for (unsigned i = 0; i < state.program->info.num_ubos; ++i) {
+@@ -1476,9 +1484,9 @@ bool CafeCompiler::PrepareNir(CompileState &state, std::string &diagnostics)
+    if (state.lower_loose_uniforms) {
+       if (std::find(state.ubo_bindings.begin(),
+                     state.ubo_bindings.end(),
+-                    kDefaultUniformBlockBinding) != state.ubo_bindings.end()) {
+-         diagnostics = "Uniform block binding 0 is reserved for non-block uniforms in "
+-                       "shaders that also use uniform blocks";
++                    default_binding) != state.ubo_bindings.end()) {
++         diagnostics = "Uniform block binding " + std::to_string(default_binding) +
++                       " is reserved for non-block uniforms in shaders that also use uniform blocks";
+          return false;
+       }
+    }
+@@ -1504,8 +1512,7 @@ bool CafeCompiler::PrepareNir(CompileState &state, std::string &diagnostics)
+    if (state.lower_loose_uniforms) {
+       /* The pass shifts every other UBO index up by one. */
+       NIR_PASS(_, state.nir, nir_lower_uniforms_to_ubo, false, false);
+-      state.ubo_bindings.insert(state.ubo_bindings.begin(),
+-                                kDefaultUniformBlockBinding);
++      state.ubo_bindings.insert(state.ubo_bindings.begin(), default_binding);
+    }
+    NIR_PASS(_, state.nir, nir_opt_copy_prop);
+    NIR_PASS(_, state.nir, nir_opt_constant_folding);
