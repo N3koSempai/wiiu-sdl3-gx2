@@ -1,0 +1,11 @@
+#version 450
+// 3D dispatch: every invocation writes its ids and the dispatch size.
+layout(local_size_x = 64) in;
+layout(std430, binding = 0) writeonly buffer Out { uint o[]; };
+void main()
+{
+    uvec3 g = gl_WorkGroupID, n = gl_NumWorkGroups;
+    uint group = g.z * n.y * n.x + g.y * n.x + g.x;
+    o[group * 64u + gl_LocalInvocationIndex] =
+        (n.x << 28) | (n.y << 24) | (n.z << 20) | (g.z << 16) | (g.y << 12) | (g.x << 8) | gl_LocalInvocationIndex;
+}

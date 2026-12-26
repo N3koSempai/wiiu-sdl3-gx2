@@ -1,0 +1,7 @@
+#version 450
+// The same kernel with loose uniforms.
+layout(local_size_x = 64) in;
+layout(std430, binding = 0) writeonly buffer Out { uint o[]; };
+uniform uint factor;
+uniform uint offset;
+void main() { o[gl_GlobalInvocationID.x] = gl_GlobalInvocationID.x * factor + offset; }
