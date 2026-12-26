@@ -6,7 +6,7 @@
 | # | Función | Rama | Estado |
 |---|---|---|---|
 | 1 | Compute en el driver GX2 | `gx2-compute` (local) | Lista: `gpu_suite` 114/0 en consola |
-| 2 | Por decidir | | |
+| 2 | Draw y dispatch indirectos | `gx2-compute` (local) | Lista: C18–C22 pasan en consola |
 | 3 | Por decidir | | |
 
 - `gx2-compute`: tres commits sobre `5b5710c` (driver y documentación; tests; compilador `computec`). La historia paso a paso queda en
@@ -29,7 +29,7 @@ buffers and textures. Until now these calls returned "not supported".
 processor copies the resource in (`CP_DMA`, swapping to the export byte order), dispatches, and copies it back. The export
 buffer invalidate is the only barrier needed; the CPU does not wait for compute unless it touches a buffer compute is using.
 
-**Limits** (details in `docs/README-wiiu.md`): no indirect dispatch, no atomics, a kernel cannot read what it writes, shared
+**Limits** (details in `docs/README-wiiu.md`): indirect draws and dispatches read their arguments on the CPU, no atomics, no constant arrays indexed at run time, a kernel cannot read what it writes, shared
 memory untested, packed 8 and 16-bit data comes out big-endian, Cemu does not execute compute.
 
 **Shaders** need `CompileComputeShader()` from the `wiiu` branch of lousyphreak/CafeGLSL, which is experimental. `build-scripts/wiiu/build-computec.sh` builds the compiler.
