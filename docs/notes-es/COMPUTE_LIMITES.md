@@ -14,7 +14,6 @@ Fuentes: [R700] *R700-Family Instruction Set Architecture* (https://www.amd.com/
 ## Pendientes (se pueden resolver)
 | Límite | Plan |
 |---|---|
-| Datos empaquetados de 8/16 bits en big-endian | Invertir los bytes en el shader; valorar una property del buffer en el driver |
 
 ## Resueltos (25 dic, consola: C18–C22 pasan)
 - Draw y dispatch indirectos, también con argumentos escritos por compute (la CPU espera a la GPU).
@@ -24,6 +23,10 @@ Fuentes: [R700] *R700-Family Instruction Set Architecture* (https://www.amd.com/
   ese bloque al slot 14 para dejar libre `binding = 0`. No se manda PR a CafeGLSL (decisión del responsable).
   El parche cubre las tres etapas y deja el bloque en el slot 14 (C30, C31). Parche: `tools/cafeglsl-wiiu-uniform-slot.patch`.
 - Array constante de 256 elementos (C25) y escritura en `RG16F`, `RG32F`, `R32_UINT`, `RGBA32_UINT` (C26–C29).
+
+## Limitación declarada de la plataforma
+Datos empaquetados de 8/16 bits escritos por compute: quedan en big-endian. SDL_gpu no lo contempla y el driver no sabe qué hay
+en cada palabra, así que no hay opción en el driver (decisión del 25 dic). Ejemplo para el shader en `README-wiiu.md`; va en el PR.
 
 ## A investigar (aplazado el 25 dic)
 **Leer lo que el kernel escribe** (`v[i] += 1`, imagen leída y escrita en el mismo dispatch).
