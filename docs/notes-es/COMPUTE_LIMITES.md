@@ -54,3 +54,13 @@ CPU, sin el driver.
 **Para implementarlo:** aceptar la lectura en el compilador (también vectores), pedir confirmación solo en los kernels que
 releen, tests en `gpu_suite`. En el driver, los buffers ya se copian a la región antes del dispatch (salvo con `cycle`); las
 storage textures de lectura y escritura simultánea necesitan trabajo. Falta medir lo que cuesta esperar las confirmaciones.
+
+### Escritura de storage textures por subrecurso (26 dic, consola, a través del driver)
+Rama local `gx2-compute-subres` del fork (escenas `S01`–`S14`), sobre el código del PR.
+
+- **Pasan (S01–S09, S11–S13):** mips (también de tamaño no potencia de dos), capas de array, caras de cubemap, un slice de
+  textura 3D y `RGBA32F` en capa y mip. En todas, los demás subrecursos quedan intactos.
+- **S14, falla:** con un kernel `image3D` solo se escribe el slice 0; los otros 7 conservan su contenido, sin ningún error. SDL_gpu
+  contempla escribir el volumen entero. Arreglo probable en el driver: copia intermedia con profundidad y copiar cada slice.
+- **S10, no es de compute:** los cube arrays no están soportados (ya en `wut-port`, da error claro al crear la textura), aunque
+  `SDL_GPUTextureSupportsFormat` responde que sí.
