@@ -226,3 +226,18 @@ Método usado: `pdftotext -layout <archivo>.pdf <salida>.txt` y buscar con `grep
   `WAIT_UNTIL`, `PS_PARTIAL_FLUSH` y `GX2DrawDone` no lo evitan; activar el contexto propio sí. El driver ya lo hacía.
 - `CS_PARTIAL_FLUSH` rompe los dispatches siguientes: no usar. Un timestamp `TOP` llega con el compute en marcha.
 - Con esto el driver ya no espera desde la CPU en ningún dispatch (rama `gx2-compute`), pendiente de la `gpu_suite` en consola.
+
+## Ronda final de compute (25 dic, consola)
+- `gpu_suite`: **110 resultados, 0 fallos, 0 saltados**, con el driver sin esperas de CPU (C01–C13).
+- `compute_bench` (resultados verificados, 0 palabras malas en los tres modos):
+
+| 64 dispatches por frame | CPU grabando | ms por frame |
+|---|---|---|
+| Driver nuevo, separados | 0,58 | 19,34 |
+| Driver nuevo, fusionados en uno | 0,17 | 16,69 (tope de 60 Hz) |
+| Anterior, `wait`, separados | 1,07 | 19,35 |
+| Anterior, espera de CPU, separados | 22,96 | 23,09 |
+
+- Los ms por frame se quedan en 16,69 en casi todos los escenarios: tope de refresco pese a pedir `IMMEDIATE`. El modo antiguo
+  con espera de CPU baja de ese tope y no sé por qué. Por debajo de 16,7 ms la columna no distingue nada.
+- Repartir la zona de export no merece la pena con lo medido: solo se nota con decenas de dispatches por frame.
