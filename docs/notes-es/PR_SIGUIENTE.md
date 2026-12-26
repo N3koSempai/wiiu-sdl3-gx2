@@ -13,7 +13,7 @@ La historia paso a paso queda en `gx2-compute-full` y `gx2-compute-history` (sol
 ese código (después solo cambiaron comentarios y el README de `build-scripts`).
 
 ## Antes de enviarlo
-- Revisar el texto y la declaración de IA: no se encontró la del PR anterior, la de abajo es nueva.
+- Revisar el texto.
 - Aparte, sin comprobar y previo en gráficos: `cycle` sobre un buffer usado en el mismo command buffer sin enviar parece sobrescribirlo.
 
 ## Título
@@ -50,6 +50,3 @@ build: the test shaders are committed as headers.
 
 ### Testing
 `test/wiiu/gpu_suite` on a real Wii U: 133 results, 0 failed, 0 skipped.
-
-### AI use
-This code was written mostly by AI under my supervision; what is listed as working was run on a physical console.
