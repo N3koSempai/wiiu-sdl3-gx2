@@ -15,7 +15,6 @@ Fuentes: [R700] *R700-Family Instruction Set Architecture* (https://www.amd.com/
 | Límite | Plan |
 |---|---|
 | Datos empaquetados de 8/16 bits en big-endian | Invertir los bytes en el shader; valorar una property del buffer en el driver |
-| Un kernel no lee lo que escribe | Investigar: [R700] §3.4.3 habla de lecturas con `MEM_EXPORT`, pero la tabla del campo `TYPE` las limita a scratch y reduction. Requiere tocar CafeGLSL y probar en consola |
 
 ## Resueltos (25 dic, consola: C18–C22 pasan)
 - Draw y dispatch indirectos, también con argumentos escritos por compute (la CPU espera a la GPU).
@@ -25,3 +24,10 @@ Fuentes: [R700] *R700-Family Instruction Set Architecture* (https://www.amd.com/
   ese bloque al slot 14 para dejar libre `binding = 0`. No se manda PR a CafeGLSL (decisión del responsable).
   El parche cubre las tres etapas y deja el bloque en el slot 14 (C30, C31). Parche: `tools/cafeglsl-wiiu-uniform-slot.patch`.
 - Array constante de 256 elementos (C25) y escritura en `RG16F`, `RG32F`, `R32_UINT`, `RGBA32_UINT` (C26–C29).
+
+## A investigar (aplazado el 25 dic)
+**Leer lo que el kernel escribe** (`v[i] += 1`, imagen leída y escrita en el mismo dispatch).
+- Hoy da error claro al compilar ("in-dispatch export reads ... unsupported"). Alternativa: dos recursos alternados.
+- Impacto bajo/medio: molesta sobre todo al portar shaders de PC. No desbloquea histogramas (faltan atomics).
+- [R700] §3.4.3 habla de lecturas con `MEM_EXPORT`, pero la tabla del campo `TYPE` las limita a scratch y reduction.
+- Primer paso si hace falta: sonda en consola de si el chip lee lo que escribe, antes de tocar CafeGLSL.
