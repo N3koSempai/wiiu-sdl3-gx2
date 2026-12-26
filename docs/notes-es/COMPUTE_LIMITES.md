@@ -21,8 +21,7 @@ Fuentes: [R700] *R700-Family Instruction Set Architecture* (https://www.amd.com/
 - Draw y dispatch indirectos, también con argumentos escritos por compute (la CPU espera a la GPU).
 - Memoria compartida y barrera en grupo de 64, a través del driver.
 - Arrays constantes (C23, C24). No era un fallo del compilador: CafeGLSL los deja en la tabla `initialValues` y el
-  bloque `__cafe_loose_uniforms`, que carga el driver. Un parche local (`tools/cafeglsl-wiiu-compute-slot.patch`) mueve
-  ese bloque al slot 14 en compute para dejar libre `binding = 0`. No se manda PR a CafeGLSL (decisión del responsable).
-  En vertex/fragment el driver también carga la tabla (C30), pero el parche no los cubre: un array constante y un uniform
-  en `binding = 0` no compilan juntos ahí.
+  bloque `__cafe_loose_uniforms`, que carga el driver. Un parche local mueve
+  ese bloque al slot 14 para dejar libre `binding = 0`. No se manda PR a CafeGLSL (decisión del responsable).
+  El parche cubre las tres etapas y deja el bloque en el slot 14 (C30, C31). Parche: `tools/cafeglsl-wiiu-uniform-slot.patch`.
 - Array constante de 256 elementos (C25) y escritura en `RG16F`, `RG32F`, `R32_UINT`, `RGBA32_UINT` (C26–C29).
