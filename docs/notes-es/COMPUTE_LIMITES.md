@@ -23,4 +23,6 @@ Fuentes: [R700] *R700-Family Instruction Set Architecture* (https://www.amd.com/
 - Arrays constantes (C23, C24). No era un fallo del compilador: CafeGLSL los deja en la tabla `initialValues` y el
   bloque `__cafe_loose_uniforms`, que carga el driver. Un parche local (`tools/cafeglsl-wiiu-compute-slot.patch`) mueve
   ese bloque al slot 14 en compute para dejar libre `binding = 0`. No se manda PR a CafeGLSL (decisión del responsable).
-  Sin comprobar en vertex/fragment compilados con la rama `wiiu`.
+  En vertex/fragment el driver también carga la tabla (C30), pero el parche no los cubre: un array constante y un uniform
+  en `binding = 0` no compilan juntos ahí.
+- Array constante de 256 elementos (C25) y escritura en `RG16F`, `RG32F`, `R32_UINT`, `RGBA32_UINT` (C26–C29).
