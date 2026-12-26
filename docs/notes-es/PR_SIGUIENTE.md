@@ -3,11 +3,14 @@
 **Sin push ni PR hasta que el responsable lo confirme.**
 
 ## Rama
-`gx2-compute` en el fork (`SDL-wut-port-gx2`), tres commits sobre `5b5710c` (sigue siendo `upstream/wut-port` el 26 dic):
+`gx2-compute` en el fork (`SDL-wut-port-gx2`), cuatro commits sobre `5b5710c` (sigue siendo `upstream/wut-port` el 26 dic):
 
 1. `build-scripts/wiiu`: `computec`, compilación de CafeGLSL fijada a un commit y nuestro parche.
 2. `gpu/gx2`: compute, draw y dispatch indirectos, arrays constantes, formatos de storage.
 3. `gpu_suite`: tests.
+4. `docs/wiiu`: la memoria compartida sí está probada (C21).
+
+Alcance cerrado: no habrá una tercera función; el PR ya es grande (incluye los formatos de storage ampliados).
 
 La historia paso a paso queda en `gx2-compute-full` y `gx2-compute-history` (solo locales). `gpu_suite`: 133/0 en consola con
 ese código (después solo cambiaron comentarios y el README de `build-scripts`).
