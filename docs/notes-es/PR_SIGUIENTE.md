@@ -28,7 +28,7 @@ Adds compute to the GX2 SDL_gpu backend, plus indirect draws. Until now these ca
 
 ### What works
 - Compute pipelines and passes: uniforms, sampled textures, read-only storage textures and buffers, writable storage buffers
-  and textures.
+  and textures. A buffer written by compute can then be used by graphics (the suite draws vertices written by a kernel).
 - Writable storage textures in every format SDL_gpu guarantees for storage, plus `R16G16_FLOAT`, `R32_UINT` and `R32G32B32A32_UINT`.
 - Indirect draws (also indexed) and indirect dispatches.
 - Shaders with constant arrays, in all three stages, when built with CafeGLSL's `wiiu` branch.
@@ -38,9 +38,24 @@ The hardware has a single shader export buffer, so each writable resource gets a
 resource in (`CP_DMA`, swapping to the export byte order), dispatches, and copies it back. The export buffer invalidate is the only
 barrier needed; the CPU does not wait for compute unless it touches a buffer compute is using.
 
+### Writing compute shaders
+GLSL 450, built with `computec` into a `.gsh`. All resources share one `binding` sequence, in this order: samplers, read-only
+storage textures, read-only storage buffers, writable storage textures, writable storage buffers. This differs from the
+per-set numbering of SDL_gpu's SPIR-V convention. Uniform blocks are numbered apart; 14 and 15 are used by the compiler.
+Up to 16 resources per pipeline.
+
+### Changes outside compute
+- Buffers can be created with the compute storage usages. Their memory is rounded up to whole cache lines, plus 16 bytes.
+- Uploading with `cycle` also handles buffers that compute is using, and copies the old contents only for a partial upload.
+- Buffer copies and uploads wait when compute is still writing or reading the buffer.
+- Vertex and fragment shaders with constant arrays get their values loaded before drawing.
+
 ### Limits (details in `docs/README-wiiu.md`)
 - Indirect arguments are read by the CPU: if compute wrote them, the CPU waits for the GPU at that point.
-- A kernel cannot read what it writes. No atomics. Shared memory only in work groups of 64.
+- A kernel cannot read what it writes, and simultaneous read/write storage textures are not supported. No atomics.
+- Shared memory works only in work groups of up to 64 invocations, each writing its own entry.
+- Writable storage textures were tested on 2D textures, first mip level only. Mip levels, array layers and cube faces are
+  untested. In a 3D texture a dispatch can write only the one slice given by `layer`.
 - 8 and 16-bit values packed into a `uint` by a shader come out big-endian; the README shows how to swap them in the shader.
 - Cemu does not execute compute.
 
@@ -51,5 +66,11 @@ Compute shaders need `CompileComputeShader()` from the `wiiu` branch of
 hidden uniform block moves from binding 0 to 14, and `imageStore` gains five formats. SDL itself does not need the compiler to
 build: the test shaders are committed as headers.
 
+wut has no declarations for the compute calls of GX2. `gx2_compute.c` declares them, with the layout of the compute shader
+struct adapted from [lousyphreak/wut](https://github.com/lousyphreak/wut) (zlib license, credited in the file), and reads the
+compute blocks of the `.gsh` itself, as wut only loads graphics ones.
+
 ### Testing
-`test/wiiu/gpu_suite` on a real Wii U: 133 results, 0 failed, 0 skipped.
+`test/wiiu/gpu_suite` on a real Wii U: 133 results, 0 failed, 0 skipped. That includes the graphics tests it already had.
+The new tests are in `src/scenes_compute.c`; most of the added files are their shaders and generated headers. The suite now
+also writes its results to `gpu_suite.txt` on the SD card, so a hang shows which scene was running.
