@@ -3,11 +3,15 @@
  *
  * A compute sprite batch: the CPU uploads one record per sprite, a kernel builds 6 vertices per sprite (1.3 MiB) and they are
  * drawn. It times 300 frames without vsync with the default compute sync and 300 with "wait", checks the vertices, and then
- * keeps animating with "wait". You should see thousands of small colored squares spinning and drifting.
+ * keeps animating with "wait". You should see thousands of small colored squares spinning and drifting: the background is dark
+ * red while it measures and dark blue when it has finished. It starts by checking reads of one, two and four words.
  * Log: sd:/compute_sprites.txt. HOME quits. */
 #include "common.h"
 #include "sprites_cs.h"
 #include "col_gsh.h"
+#include "load1_cs.h"
+#include "load2_cs.h"
+#include "load4_cs.h"
 
 #define SPRITES 8192u
 #define VERTS   (SPRITES * 6u)
@@ -20,6 +24,44 @@ static SDL_GPUGraphicsPipeline *draw;
 static SDL_GPUBuffer *sprites, *vertices;
 static SDL_GPUTransferBuffer *up;
 static Uint32 tick;
+static SDL_FColor background = { 0.25f, 0.02f, 0.02f, 1.0f };
+
+/* A kernel copies a buffer of `words` words reading `width` at a time, up to the very last one. */
+static void check_load(const unsigned char *code, size_t len, Uint32 width, Uint32 words)
+{
+    SDL_GPUComputePipeline *p = compute_pipe(code, len, 1, 0, 1, 0, 64, 1);
+    SDL_GPUBuffer *in = buffer(SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ, words * 4u);
+    SDL_GPUBuffer *out = buffer(SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE, words * 4u);
+    SDL_GPUTransferBuffer *tu = transfer(SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, words * 4u);
+    SDL_GPUTransferBuffer *td = transfer(SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, words * 4u);
+    Uint32 *m = SDL_MapGPUTransferBuffer(dev, tu, false);
+    for (Uint32 i = 0; i < words; i++) m[i] = 0x5A010200u + i;
+    SDL_UnmapGPUTransferBuffer(dev, tu);
+    copy_buffer_data(in, tu, words * 4u, true);
+    SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(dev);
+    SDL_GPUStorageBufferReadWriteBinding bind = { .buffer = out };
+    SDL_GPUComputePass *cp = SDL_BeginGPUComputePass(cb, NULL, 0, &bind, 1);
+    SDL_BindGPUComputePipeline(cp, p);
+    SDL_BindGPUComputeStorageBuffers(cp, 0, &in, 1);
+    SDL_DispatchGPUCompute(cp, (words / width + 63u) / 64u, 1, 1);
+    SDL_EndGPUComputePass(cp);
+    submit_wait(cb);
+    copy_buffer_data(out, td, words * 4u, false);
+    const Uint32 *v = SDL_MapGPUTransferBuffer(dev, td, false);
+    Uint32 good = 0, first = words;
+    for (Uint32 i = 0; i < words; i++) {
+        if (v[i] == 0x5A010200u + i) good++;
+        else if (first == words) first = i;
+    }
+    say("reads of %u word(s): %u of %u right", (unsigned)width, (unsigned)good, (unsigned)words);
+    if (first < words) say("  first wrong at %u: %08x", (unsigned)first, (unsigned)v[first]);
+    SDL_UnmapGPUTransferBuffer(dev, td);
+    SDL_ReleaseGPUTransferBuffer(dev, tu);
+    SDL_ReleaseGPUTransferBuffer(dev, td);
+    SDL_ReleaseGPUBuffer(dev, in);
+    SDL_ReleaseGPUBuffer(dev, out);
+    SDL_ReleaseGPUComputePipeline(dev, p);
+}
 
 static void fill(Sprite *s, Uint32 i, float t)
 {
@@ -54,7 +96,7 @@ static void frame(SDL_GPUCommandBuffer *cb, SDL_GPUTexture *swap)
     SDL_EndGPUComputePass(cp);
 
     if (!swap) return;
-    SDL_GPUColorTargetInfo ct = { .texture = swap, .clear_color = { 0.05f, 0.05f, 0.08f, 1.0f }, .load_op = SDL_GPU_LOADOP_CLEAR,
+    SDL_GPUColorTargetInfo ct = { .texture = swap, .clear_color = background, .load_op = SDL_GPU_LOADOP_CLEAR,
                                   .store_op = SDL_GPU_STOREOP_STORE };
     SDL_GPURenderPass *rp = SDL_BeginGPURenderPass(cb, &ct, 1, NULL);
     SDL_BindGPUGraphicsPipeline(rp, draw);
@@ -95,6 +137,13 @@ static void check_vertices(const char *mode)
         const float *p = v + i * 42;
         good += SDL_fabsf(p[0] - x) < 0.002f && SDL_fabsf(p[1] - y) < 0.002f && SDL_fabsf(p[3] - s.r) < 0.001f;
     }
+    for (Uint32 i = 0; i < SPRITES; i += SPRITES - 1u) {   /* the first and the last, as they came out */
+        Sprite s;
+        fill(&s, i, t);
+        const float *p = v + i * 42;
+        say("  sprite %u: in x %.3f y %.3f size %.3f r %.3f ; out %.3f %.3f %.3f rgb %.3f %.3f %.3f %.3f", (unsigned)i, s.x, s.y,
+            s.size, s.r, p[0], p[1], p[2], p[3], p[4], p[5], p[6]);
+    }
     SDL_UnmapGPUTransferBuffer(dev, down);
     SDL_ReleaseGPUTransferBuffer(dev, down);
     say("mode %s: %u of %u sprites with the right vertices", mode, (unsigned)good, SPRITES);
@@ -122,6 +171,10 @@ int main(int argc, char **argv)
     vertices = buffer(SDL_GPU_BUFFERUSAGE_VERTEX | SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE, VERTS * 28u);
     up = transfer(SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, SPRITES * sizeof(Sprite));
 
+    check_load(load1_cs, sizeof(load1_cs), 1, 67);
+    check_load(load2_cs, sizeof(load2_cs), 2, 66);
+    check_load(load4_cs, sizeof(load4_cs), 4, 68);
+
     SDL_SetGPUSwapchainParameters(dev, win, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, SDL_GPU_PRESENTMODE_IMMEDIATE);
     static const char *const modes[2] = { "cpu", "wait" };
     for (int m = 0; m < 2 && app_alive(); m++) {
@@ -135,6 +188,7 @@ int main(int argc, char **argv)
         say("mode %s: %.2f ms per frame over %d frames (%u sprites, no vsync)", modes[m], (double)(SDL_GetTicksNS() - t0) / 1e6 / (n ? n : 1), n, SPRITES);
     }
     SDL_SetGPUSwapchainParameters(dev, win, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, SDL_GPU_PRESENTMODE_VSYNC);
+    background = (SDL_FColor){ 0.02f, 0.02f, 0.2f, 1.0f };
     say("=== animating with wait; HOME quits");
     while (app_alive()) present_frame();
     SDL_Quit();

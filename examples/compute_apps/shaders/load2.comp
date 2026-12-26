@@ -1,0 +1,9 @@
+#version 450
+// Copies a buffer read as uvec2: what the fetch of that width returns, up to the last word.
+layout(local_size_x = 64) in;
+layout(std430, binding = 0) readonly buffer In { uvec2 i[]; };
+layout(std430, binding = 1) writeonly buffer Out { uint o[]; };
+void main() {
+    uint n = gl_GlobalInvocationID.x;
+    if (n < 33u) { o[n * 2u] = i[n].x; o[n * 2u + 1u] = i[n].y; }
+}

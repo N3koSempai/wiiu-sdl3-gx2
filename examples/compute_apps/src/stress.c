@@ -2,8 +2,8 @@
  * SPDX-License-Identifier: Zlib
  *
  * Does the fast compute sync (hint SDL_GPU_GX2_COMPUTE_SYNC = "wait") really wait? Long kernels over 2 MiB, so that copying
- * their output too early gives wrong words. Modes: the default (CPU waits), "wait", and "none" as the control: it must FAIL,
- * or the test proves nothing.
+ * their output too early gives wrong words. Modes: the default (CPU waits), "wait", "none" (no waiting, the export cache is
+ * still flushed) and "unsafe" (neither), which is the control: it must FAIL, or the test proves nothing.
  * GREEN: wait is right and the control fails. YELLOW: wait is right but the control passes too. RED: the default or wait fails.
  * Log: sd:/compute_stress.txt. HOME quits. */
 #include "common.h"
@@ -11,7 +11,7 @@
 #include "addone_cs.h"
 
 #define WORDS  (512u * 1024u)
-#define ITERS  128u
+#define ITERS  256u
 #define ROUNDS 8
 
 static SDL_GPUComputePipeline *stress, *addone;
@@ -85,10 +85,19 @@ int main(int argc, char **argv)
         add_k = add_k * 1664525u + 1013904223u;
     }
 
-    static const char *const modes[3] = { "cpu", "wait", "none" };
+    /* how long one of the long dispatches takes, without reading anything back */
+    for (int r = 0; r < 3; r++) {
+        SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(dev);
+        dispatch(cb, a, (Uint32)r, 1);
+        const Uint64 t0 = SDL_GetTicksNS();
+        submit_wait(cb);
+        say("one dispatch with its copy: %.1f ms", (double)(SDL_GetTicksNS() - t0) / 1e6);
+    }
+
+    static const char *const modes[4] = { "cpu", "wait", "none", "unsafe" };
     static const char *const kinds[3] = { "write all", "partial write", "chain" };
-    Uint32 total[3] = { 0, 0, 0 };
-    for (int m = 0; m < 3 && app_alive(); m++) {
+    Uint32 total[4] = { 0, 0, 0, 0 };
+    for (int m = 0; m < 4 && app_alive(); m++) {
         SDL_SetHint("SDL_GPU_GX2_COMPUTE_SYNC", modes[m]);
         for (int k = 0; k < 3; k++) {
             Uint32 wrong = 0;
@@ -103,9 +112,9 @@ int main(int argc, char **argv)
     }
     const bool good = !total[0] && !total[1];
     say("=== %s", !good ? "FAIL: the default or the wait mode gave wrong words"
-                  : total[2] ? "PASS: wait is right and the control without sync fails"
+                  : total[3] ? "PASS: wait is right and the control without sync fails"
                              : "INCONCLUSIVE: the control without sync passed too");
-    show_until_home(!good ? RED : total[2] ? GREEN : YELLOW, NULL, 0, 0, NULL);
+    show_until_home(!good ? RED : total[3] ? GREEN : YELLOW, NULL, 0, 0, NULL);
     SDL_Quit();
     return 0;
 }
