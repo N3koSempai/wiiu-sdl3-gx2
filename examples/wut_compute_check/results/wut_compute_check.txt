@@ -1,0 +1,96 @@
+wut_compute_check
+build: wut 9d01d87 (branch gx2-compute), compiled 2026-12-26
+GX2ComputeShader is 132 bytes, GX2DispatchParams 16
+  loader: compute shaders in a buffer of zeros: 0
+  loader: misaligned program: refused (_GFDGetHeaderVersions: header->magic 00000000 != 47667832 GFD_HEADER_MAGIC)
+PASS GFD loader refuses bad input
+  block: 1 shader(s), header 280 bytes, program 320 bytes, group 64x1x1, over64Mode 0, wavesPerSimd 0
+  block: regs 00000003 00000000 00000000 0002c003 00000000 00004000
+  block: regs 00000000 00000000 00000000 00000000 00000000 00000000
+  block: uniform block 'Params' location 0 size 8
+  block: uniform var 'factor' offset 0 (words), block 0
+  block: uniform var 'offset' offset 1 (words), block 0
+  block: loop var offset 0 value 01000fff
+  block: dispatch 4 x 1 x 1 (native 4 x 1 x 1), 256 words
+  block: GX2DrawDone 1 after 93 us
+  block: 256 of 256 words right, 0 never written
+  block: word 0 = 00000007, word 255 = 00000304
+PASS uniform block found by GX2GetComputeUniformBlock
+  loose: 1 shader(s), header 296 bytes, program 320 bytes, group 64x1x1, over64Mode 0, wavesPerSimd 0
+  loose: regs 00000003 00000000 00000000 0002c003 00000000 00004000
+  loose: regs 00000000 00000000 00000000 00000000 00000000 00000000
+  loose: uniform block '__cafe_loose_uniforms' location 0 size 32
+  loose: uniform var 'factor' offset 0 (words), block 0
+  loose: uniform var 'offset' offset 4 (words), block 0
+  loose: loop var offset 0 value 01000fff
+  loose: dispatch 4 x 1 x 1 (native 4 x 1 x 1), 256 words
+  loose: GX2DrawDone 1 after 25 us
+  loose: 256 of 256 words right, 0 never written
+  loose: word 0 = 000003e8, word 255 = 00000edd
+PASS loose uniforms found by GX2GetComputeUniformVar
+  small: 1 shader(s), header 184 bytes, program 656 bytes, group 8x4x1, over64Mode 0, wavesPerSimd 0
+  small: regs 00000104 00000000 00000000 0002c003 00000000 00004000
+  small: regs 00000000 00000000 00000000 00000000 00000000 00000000
+  small: loop var offset 0 value 01000fff
+  small: dispatch 4 x 3 x 1 (native 4 x 3 x 1), 384 words
+  small: GX2DrawDone 1 after 26 us
+  small: 384 of 384 words right, 0 never written
+  small: word 0 = a0000000, word 383 = a0000b1f
+PASS 8x4 work groups, 2D dispatch
+  large: 1 shader(s), header 184 bytes, program 624 bytes, group 16x16x1, over64Mode 0, wavesPerSimd 0
+  large: regs 00000003 00000000 00000000 0002c003 00000000 00004000
+  large: regs 00000000 00000000 00000000 00000000 00000000 00000000
+  large: loop var offset 0 value 01000fff
+  large: dispatch 2 x 2 x 1 (native 8 x 2 x 1), 1024 words
+  large: GX2DrawDone 1 after 27 us
+  large: 1024 of 1024 words right, 0 never written
+  large: word 0 = b0000000, word 1023 = b0001f1f
+PASS 16x16 work groups (larger than 64)
+  counts: 1 shader(s), header 184 bytes, program 816 bytes, group 64x1x1, over64Mode 0, wavesPerSimd 0
+  counts: regs 00000004 00000000 00000000 0002c003 00000000 00004000
+  counts: regs 00000000 00000000 00000000 00000000 00000000 00000000
+  counts: loop var offset 0 value 01000fff
+  counts: dispatch 3 x 2 x 2 (native 3 x 2 x 2), 768 words
+  counts: GX2DrawDone 1 after 33 us
+  counts: 768 of 768 words right, 0 never written
+  counts: word 0 = 32200000, word 767 = 3221123f
+PASS 3D dispatch and gl_NumWorkGroups
+  counts2: dispatch 2 x 3 x 1 (native 2 x 3 x 1), 384 words
+  counts2: GX2DrawDone 1 after 25 us
+  counts2: 384 of 384 words right, 0 never written
+  counts2: word 0 = 23100000, word 383 = 2310213f
+PASS new counts in the same GX2DispatchParams
+  loop: 1 shader(s), header 248 bytes, program 440 bytes, group 64x1x1, over64Mode 0, wavesPerSimd 0
+  loop: regs 00000303 00000000 00000000 0002c003 00000000 00004000
+  loop: regs 00000000 00000000 00000000 00000000 00000000 00000000
+  loop: uniform block 'Params' location 0 size 4
+  loop: uniform var 'count' offset 0 (words), block 0
+  loop: loop var offset 0 value 01000fff
+  loop: dispatch 4 x 1 x 1 (native 4 x 1 x 1), 256 words
+  loop: GX2DrawDone 1 after 34 us
+  loop: 256 of 256 words right, 0 never written
+  loop: word 0 = 33f506da, word 255 = 383c7c49
+PASS loop with a run time length (loop constants)
+  tex: 1 shader(s), header 208 bytes, program 560 bytes, group 64x1x1, over64Mode 0, wavesPerSimd 0
+  tex: regs 00000003 00000000 00000000 0002c003 00000000 00004000
+  tex: regs 00000000 00000000 00000000 00000000 00000000 00000000
+  tex: sampler 'tex' location 0
+  tex: loop var offset 0 value 01000fff
+  tex: dispatch 4 x 1 x 1 (native 4 x 1 x 1), 256 words
+  tex: GX2DrawDone 1 after 30 us
+  tex: 256 of 256 words right, 0 never written
+  tex: word 0 = 000000ff, word 255 = 0f0f96ff
+PASS texture and sampler
+  gx2r: 1 shader(s), header 280 bytes, program 320 bytes, group 64x1x1, over64Mode 0, wavesPerSimd 0
+  gx2r: regs 00000003 00000000 00000000 0002c003 00000000 00004000
+  gx2r: regs 00000000 00000000 00000000 00000000 00000000 00000000
+  gx2r: uniform block 'Params' location 0 size 8
+  gx2r: uniform var 'factor' offset 0 (words), block 0
+  gx2r: uniform var 'offset' offset 1 (words), block 0
+  gx2r: loop var offset 0 value 01000fff
+  gx2r: dispatch 4 x 1 x 1 (native 4 x 1 x 1), 256 words
+  gx2r: GX2DrawDone 1 after 26 us
+  gx2r: 256 of 256 words right, 0 never written
+  gx2r: word 0 = 00000009, word 255 = 00000504
+PASS shader program in gx2rBuffer
+10 tests, 0 failed
