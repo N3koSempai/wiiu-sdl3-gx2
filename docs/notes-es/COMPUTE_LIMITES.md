@@ -1,4 +1,4 @@
-# Límites de compute en Wii U: duros y pendientes (25 dic 2026)
+# Límites de compute en Wii U: duros y pendientes (25-26 dic 2026)
 
 Fuentes: [R700] *R700-Family Instruction Set Architecture* (https://www.amd.com/system/files/TechDocs/R700-Family_Instruction_Set_Architecture.pdf),
 [EG] guía ISA de Evergreen, README de `lousyphreak/CafeGLSL` rama `wiiu`. Latte es una R7xx personalizada: lo de las guías no prueba nada en consola.
@@ -30,9 +30,27 @@ Fuentes: [R700] *R700-Family Instruction Set Architecture* (https://www.amd.com/
 Datos empaquetados de 8/16 bits escritos por compute: quedan en big-endian. SDL_gpu no lo contempla y el driver no sabe qué hay
 en cada palabra, así que no hay opción en el driver (decisión del 25 dic). Ejemplo para el shader en `README-wiiu.md`; va en el PR.
 
-## A investigar (aplazado el 25 dic)
-**Leer lo que el kernel escribe** (`v[i] += 1`, imagen leída y escrita en el mismo dispatch).
-- Hoy da error claro al compilar ("in-dispatch export reads ... unsupported"). Alternativa: dos recursos alternados.
-- Impacto bajo/medio: molesta sobre todo al portar shaders de PC. No desbloquea histogramas (faltan atomics).
-- [R700] §3.4.3 habla de lecturas con `MEM_EXPORT`, pero la tabla del campo `TYPE` las limita a scratch y reduction.
-- Primer paso si hace falta: sonda en consola de si el chip lee lo que escribe, antes de tocar CafeGLSL.
+## Sondeado, sin implementar (para después del PR actual)
+
+### Leer lo que el kernel escribe: el chip lo permite (26 dic, consola)
+Sonda `examples/compute_rw_probe`, 20 dispatches de 1024 invocaciones por test.
+
+| Test | Qué hace | Solo en orden | `WRITE_ACK` + `WAIT_ACK` |
+|---|---|---|---|
+| copy | lee un rango, escribe otro | pasa | pasa |
+| inplace | `v = v * 3 + 1` | pasa | pasa |
+| back | escribe y relee la palabra | falla (96 de 2048 palabras viejas) | pasa |
+| chain | 16 veces `v = v + 1` | falla (9 en vez de 16) | pasa |
+
+- La lectura es `READ_MEM` sin caché sobre la región de exportación ([R700] §7.2 lo exige). CafeGLSL ya sabe emitirla
+  (la usa en `imageLoad` de gráficos), pero rechaza estos kernels en `native_compute.cpp`.
+- La escritura tiene que pedir confirmación y la lectura esperarla: ordenar las instrucciones no basta.
+- Hoy sigue dando error al compilar. La sonda usa una copia del compilador con `examples/compute_rw_probe/rw-probe.patch`
+  (variable `CAFE_RW_PROBE`); el parche del PR no cambia.
+
+**Probado solo:** buffers, palabras de 32 bits, grupos de 64, cada invocación sus propias palabras, datos iniciales puestos por la
+CPU, sin el driver.
+
+**Para implementarlo:** aceptar la lectura en el compilador (también vectores), pedir confirmación solo en los kernels que
+releen, tests en `gpu_suite`. En el driver, los buffers ya se copian a la región antes del dispatch (salvo con `cycle`); las
+storage textures de lectura y escritura simultánea necesitan trabajo. Falta medir lo que cuesta esperar las confirmaciones.
