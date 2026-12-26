@@ -1,0 +1,20 @@
+# Límites de compute en Wii U: duros y pendientes (25 dic 2026)
+
+Fuentes: [R700] *R700-Family Instruction Set Architecture* (https://www.amd.com/system/files/TechDocs/R700-Family_Instruction_Set_Architecture.pdf),
+[EG] guía ISA de Evergreen, README de `lousyphreak/CafeGLSL` rama `wiiu`. Latte es una R7xx personalizada: lo de las guías no prueba nada en consola.
+
+## Duros (no se van a implementar)
+| Límite | Por qué |
+|---|---|
+| Atomics globales | [R700] §2.6 (págs. 2-14 a 2-16) solo da reducciones locales; CafeGLSL: "Native R700 has no global atomic RMW instruction". Sustituto: varias pasadas de reducción |
+| Escribir en la posición de otro hilo en memoria compartida | La LDS es de "escritura del propietario" ([R700] §2.6.2, págs. 2-15/2-16) |
+| Barrera y memoria compartida entre hilos de grupos de más de 64 | Sin sincronización de grupo por hardware en R700 (llega en Evergreen: [EG] novedades) |
+| Cemu | No ejecuta compute |
+
+## Pendientes (se pueden resolver)
+| Límite | Plan |
+|---|---|
+| Dispatch indirecto (y draw indirecto) | La CPU lee los argumentos; si los escribió compute, espera antes |
+| Memoria compartida sin probar en el driver | Escena en `gpu_suite` (grupo de 64; ya pasó en `compute_checks`) |
+| Datos empaquetados de 8/16 bits en big-endian | Invertir los bytes en el shader; valorar una property del buffer en el driver |
+| Un kernel no lee lo que escribe | Investigar: [R700] §3.4.3 habla de lecturas con `MEM_EXPORT`, pero la tabla del campo `TYPE` las limita a scratch y reduction. Requiere tocar CafeGLSL y probar en consola |
