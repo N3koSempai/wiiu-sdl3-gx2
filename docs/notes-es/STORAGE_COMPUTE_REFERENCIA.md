@@ -218,3 +218,11 @@ Método usado: `pdftotext -layout <archivo>.pdf <salida>.txt` y buscar con `grep
     `GX2SetShaderMode` y `GX2SetContextState` antes de copiar los resultados, y el cambio de modo reescribe registros de
     configuración (`SQ_CONFIG`, visto en `gx2_shaders.cpp` de decaf-emu, que no muestra una espera explícita).
   - El tiempo "0.0 ms" por dispatch es un error de la app: el driver ya espera al grabar, antes de arrancar el cronómetro.
+
+## Sincronización de compute, medida con `examples/compute_fence` (25 dic, consola)
+- Invalidar la caché de export (`GX2Invalidate(EXPORT_BUFFER)`) basta para que la copia posterior (`CP_DMA`) espere a un
+  dispatch de 26 ms. Sin la invalidación la copia sale vacía. El fence de fin de pipeline también funciona, pero no hace falta.
+- Un dispatch lanzado tras dibujar con otro context state activo pierde 3/4 de la salida (no llega ni 500 ms después).
+  `WAIT_UNTIL`, `PS_PARTIAL_FLUSH` y `GX2DrawDone` no lo evitan; activar el contexto propio sí. El driver ya lo hacía.
+- `CS_PARTIAL_FLUSH` rompe los dispatches siguientes: no usar. Un timestamp `TOP` llega con el compute en marcha.
+- Con esto el driver ya no espera desde la CPU en ningún dispatch (rama `gx2-compute`), pendiente de la `gpu_suite` en consola.
