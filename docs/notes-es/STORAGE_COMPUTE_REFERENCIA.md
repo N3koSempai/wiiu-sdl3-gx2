@@ -208,3 +208,13 @@ Método usado: `pdftotext -layout <archivo>.pdf <salida>.txt` y buscar con `grep
   - El `.gsh` no guarda esa reflexión. Arreglo propuesto: enlazar siempre 34 en compute y comprobar en consola que las lecturas
     escalares, también las últimas palabras del buffer, siguen bien.
   - Ni `gpu_suite` ni las sondas leían vectores: solo `uint[]`.
+
+## Segunda ronda de las apps (25 dic, consola)
+- **`compute_spritebatch`: PASS.** Lecturas de 1, 2 y 4 palabras completas (67/67, 66/66, 68/68); 8192/8192 sprites en los dos
+  modos. 12,53 ms por frame con la sincronización por defecto y 11,49 ms con `wait` (8192 sprites, sin vsync). Confirma el arreglo
+  de `DATA_FORMAT=34`.
+- **`compute_stress`: sigue sin ser concluyente.** 0 palabras malas en `cpu`, `wait`, `none` y `unsafe` (sin espera ni flush).
+  - Hipótesis sin comprobar: algo posterior al dispatch ya sincroniza. El driver llama a `GX2SetShaderExportBuffer`,
+    `GX2SetShaderMode` y `GX2SetContextState` antes de copiar los resultados, y el cambio de modo reescribe registros de
+    configuración (`SQ_CONFIG`, visto en `gx2_shaders.cpp` de decaf-emu, que no muestra una espera explícita).
+  - El tiempo "0.0 ms" por dispatch es un error de la app: el driver ya espera al grabar, antes de arrancar el cronómetro.
