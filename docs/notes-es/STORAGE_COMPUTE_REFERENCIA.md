@@ -241,3 +241,11 @@ Método usado: `pdftotext -layout <archivo>.pdf <salida>.txt` y buscar con `grep
 - Los ms por frame se quedan en 16,69 en casi todos los escenarios: tope de refresco pese a pedir `IMMEDIATE`. El modo antiguo
   con espera de CPU baja de ese tope y no sé por qué. Por debajo de 16,7 ms la columna no distingue nada.
 - Repartir la zona de export no merece la pena con lo medido: solo se nota con decenas de dispatches por frame.
+
+## C14–C17 (25 dic, consola): 114 resultados, 0 fallos, 0 saltados
+- Corregido: un upload posterior en el mismo command buffer podía adelantarse a la lectura de un dispatch (lo destapó quitar
+  las esperas de CPU).
+- Una subida completa con `cycle` tras un compute ya no detiene la CPU.
+- Dibujar, postprocesar con compute y volver a dibujar en el mismo command buffer funciona sin esperas.
+- **Limitación a documentar en el PR:** los datos empaquetados de 8 y 16 bits que escribe un compute quedan en big-endian
+  (`0xffff0000` como `UBYTE4_NORM` es amarillo; en PC, azul).
