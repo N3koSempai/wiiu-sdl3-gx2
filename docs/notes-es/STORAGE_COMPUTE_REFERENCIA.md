@@ -192,3 +192,19 @@ Método usado: `pdftotext -layout <archivo>.pdf <salida>.txt` y buscar con `grep
   hilos. Con cargas tan pequeñas no demuestra que la espera sea correcta: falta una prueba con dispatches largos antes de hacerla la
   sincronización por defecto.
 - Sin implementar: storage textures de escritura, dispatch indirecto, memoria compartida probada desde el driver.
+
+## Ronda de las tres apps (25 dic, consola)
+- **`compute_image`: PASS 8/8** (verde, plasma visible). Las storage textures de escritura (C4) quedan verificadas: RGBA8, R32F,
+  RGBA32F, RGBA16F, escritura parcial, mip, capa de array y `cycle`. RG16F, RG32F y los formatos UINT no se probaron.
+- **`compute_stress`: no concluyente** (amarillo). 0 palabras malas en los tres modos, incluido el control `none`. Hipótesis sin
+  comprobar: el `GX2Invalidate(EXPORT_BUFFER)`, que el control sí emitía, ya espera al shader; o el dispatch es demasiado corto.
+  Para la próxima: control que omita también ese invalidate y medir el tiempo del dispatch sin la lectura.
+- **`compute_spritebatch`: FALLA.** 0 de 8192 sprites correctos, 431 ms por frame, animación a saltos. No llegó a medirse el modo
+  `wait` (se salió antes).
+  - **Causa probable (leída, sin verificar en consola):** el driver enlaza los buffers de solo lectura de compute con
+    `DATA_FORMAT=32` (13). CafeGLSL exige el formato del vector más ancho que lee el kernel (`cafecompiler/readonly-buffers.md`,
+    "Compute vectors"): 32_32 (29), 32_32_32 (47) o 32_32_32_32 (34). Con 13, un `vec4` llega incompleto: el tamaño del sprite
+    sería 1.0 y 8192 cuadrados enormes explican los 431 ms.
+  - El `.gsh` no guarda esa reflexión. Arreglo propuesto: enlazar siempre 34 en compute y comprobar en consola que las lecturas
+    escalares, también las últimas palabras del buffer, siguen bien.
+  - Ni `gpu_suite` ni las sondas leían vectores: solo `uint[]`.
