@@ -3,14 +3,14 @@
 **Rama subida al fork el 26 dic. PR sin abrir: lo abre el responsable desde la web.**
 
 ## Rama
-`gx2-compute` en el fork (`SDL-wut-port-gx2`), siete commits sobre `5b5710c` (sigue siendo `upstream/wut-port` el 26 dic):
+`gx2-compute` en el fork (`SDL-wut-port-gx2`), seis commits sobre `5b5710c` (sigue siendo `upstream/wut-port` el 26 dic):
 
 1. `build-scripts/wiiu`: `computec`, compilación de CafeGLSL fijada a un commit y nuestro parche.
 2. `gpu/gx2`: compute, draw y dispatch indirectos, arrays constantes, formatos de storage.
 3. `gpu_suite`: tests.
 4. `docs/wiiu`: la memoria compartida sí está probada (C21).
 5. `docs/wiiu`: orden de los binding y límites de las textures escribibles.
-6. y 7. `gpu/gx2`: las texturas 3D se escriben enteras; tests de mips, capas y caras (`C37`–`C49`).
+6. `gpu/gx2`: las texturas 3D se escriben enteras; tests de mips, capas y caras (`C37`–`C49`).
 
 Alcance cerrado: no habrá una tercera función; el PR ya es grande (incluye los formatos de storage ampliados).
 
