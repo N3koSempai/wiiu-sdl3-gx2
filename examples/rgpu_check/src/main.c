@@ -6,7 +6,9 @@
  * The row of seven squares at the top goes through the renderer's "advanced" fragment shader (several textures at once):
  * palette with nearest, linear and pixel art scaling (GREEN), IYUV, YV12, NV12 and NV21 (RED). Their pixels are also read back
  * from a render target and checked: PASS/FAIL lines go to UDP and to sd:/rgpu_check.txt. Cemu reads render targets back as
- * zeros, so there only the picture counts. */
+ * zeros, so there only the picture counts.
+ *
+ * The square at the bottom centre is filled with RED in an ARGB8888 render target, which is then drawn on screen. */
 #include <SDL3/SDL.h>
 #include <whb/log.h>
 #include <whb/log_udp.h>
@@ -26,6 +28,7 @@ static void SDLCALL log_to_udp(void *ud, int category, SDL_LogPriority prio, con
 #define NUM_TESTS 7
 static const char *test_names[NUM_TESTS] = { "palette nearest", "palette linear", "palette pixelart", "IYUV", "YV12", "NV12", "NV21" };
 static SDL_Texture *tests[NUM_TESTS];
+static SDL_Texture *through_target;   /* ARGB8888 render target filled with red and then shown on screen */
 
 static void create_tests(SDL_Renderer *r)
 {
@@ -74,6 +77,18 @@ static void draw_tests(SDL_Renderer *r)
             }
         }
     }
+}
+
+static void create_through_target(SDL_Renderer *r)
+{
+    through_target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 50, 50);
+    if (!through_target || !SDL_SetRenderTarget(r, through_target)) {
+        SDL_Log("FAIL ARGB8888 render target: %s", SDL_GetError());
+        return;
+    }
+    SDL_SetRenderDrawColor(r, 255, 0, 0, 255);
+    SDL_RenderClear(r);
+    SDL_SetRenderTarget(r, NULL);
 }
 
 static void check_tests(SDL_Renderer *r)
@@ -157,6 +172,7 @@ int main(int argc, char **argv)
     }
     create_tests(r);
     check_tests(r);
+    create_through_target(r);
     for (int i = 0; i < 600; i++) {
         SDL_SetRenderDrawColor(r, 30, 30, 30, 255);
         SDL_RenderClear(r);
@@ -171,6 +187,8 @@ int main(int argc, char **argv)
             SDL_RenderTexture(r, tex, NULL, &t);
         }
         draw_tests(r);
+        const SDL_FRect through = { 295, 400, 50, 50 };
+        SDL_RenderTexture(r, through_target, NULL, &through);
         SDL_RenderPresent(r);
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
