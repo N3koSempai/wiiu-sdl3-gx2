@@ -4,8 +4,8 @@ project(rgpu_check C)
 # Orientation test of the gpu render driver (SDL_Renderer on SDL_gpu on this project's GX2 backend).
 # Needs the SDL built by tools/build-sdl.sh (workspace/sdl_build). Logs go over UDP: tools/dev-run.sh.
 set(ROOT ${CMAKE_CURRENT_LIST_DIR}/../..)
-set(SDL_SRC ${ROOT}/external/SDL)
-set(SDL_BLD ${ROOT}/workspace/sdl_build)
+set(SDL_SRC ${ROOT}/external/SDL CACHE PATH "SDL source tree")
+set(SDL_BLD ${ROOT}/workspace/sdl_build CACHE PATH "SDL build tree (built with SDL_RENDER_GPU=ON)")
 
 add_executable(rgpu_check src/main.c)
 target_include_directories(rgpu_check PRIVATE
