@@ -40,7 +40,7 @@ The only changes to SDL are fixes on their way upstream.
 | `SDL_gpu`: read-only storage buffers and textures | ⚠️ | vertex and fragment; storage buffers need the CafeGLSL `wiiu` fork to compile, see [docs/SHADERS.md](docs/SHADERS.md) |
 | Compute shaders, writable storage buffers and textures | ⚠️ | hardware only; a kernel cannot read what it writes, no atomics; shaders need the CafeGLSL `wiiu` fork and `computec` ([limits](docs/COMPATIBILITY.md#compute)). Tested with SDL linked statically and through the module |
 | Indirect draws and dispatches | ⚠️ | the CPU reads the arguments; if compute wrote them, the CPU waits for the GPU |
-| Geometry / tessellation shaders | ❌ | |
+| Geometry / tessellation shaders | ❌ | not through `SDL_gpu`, which has no such stages; [GX2 has geometry shaders](docs/COMPATIBILITY.md#geometry-shaders) |
 | BC6H, BC7, ASTC, cubemap arrays | ❌ | |
 | HDR, more than 2 windows | ❌ | |
 | OpenGL, GLES, Vulkan | ❌ | no such layer; use `SDL_Renderer` or `SDL_gpu` |

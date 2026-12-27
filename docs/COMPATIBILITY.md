@@ -181,7 +181,6 @@ The driver reports these with a clear error (`SDL_gpu/GX2: not supported: …`) 
 | Feature | Why | Notes |
 |---|---|---|
 | Writable storage buffers and storage textures in graphics shaders | the GPU writes memory only through export buffers (compute or stream-out); there is no write path from a normal draw | read-only storage and writes from compute work |
-| Geometry and tessellation shaders | not supported by CafeGLSL / GX2 | `wiiu-shaderc` rejects them (exit code 2) |
 | Texture formats BC6H, BC7, ASTC | the GPU does not have them | BC1–BC5 work |
 | Cubemap arrays | GX2 has no such dimension | cubemaps and 2D/3D arrays work |
 | HDR / non-SDR swapchain | the console outputs SDR | |
@@ -189,6 +188,17 @@ The driver reports these with a clear error (`SDL_gpu/GX2: not supported: …`) 
 | 64-bit shader types, sample-rate shading, multiview, multiviewport | not supported | rejected by the shader tool |
 | OpenGL / GLES / Vulkan | no backend; the project's plan does not include one | use `SDL_Renderer` or SDL_gpu |
 | System features: audio capture | a non-goal of the SDL port | |
+
+#### Geometry shaders
+
+**The console can run them, this driver cannot.** `SDL_gpu` only has vertex, fragment and compute shaders, on every platform, so there is no
+way to create a geometry shader or to attach one to a pipeline through it. `wiiu-shaderc` rejects them (exit code 2), and it rejects
+tessellation shaders too.
+
+GX2 itself does support geometry shaders (`GX2SetGeometryShader` in wut). If your app needs one, you have to do it with GX2 directly, outside
+this driver, with a compiler that generates them: the standard CafeGLSL does not. [gx2gl](https://github.com/vbarros22/gx2gl), an unrelated
+project, reports running them on a console with its [fork of CafeGLSL](https://github.com/vbarros22/CafeGLSL). We have not tested any of
+this, nor how GX2 calls of your own behave when mixed with `SDL_gpu` in the same frame.
 
 ### 5.2 Not implemented yet, but feasible (○)
 
