@@ -8,7 +8,7 @@ The existing Wii U port of SDL3 only had the simple 2D renderer. This project ad
 render targets, instancing), a **shader converter**, and an **Aroma module** so every app shares one copy of SDL.
 The only changes to SDL are fixes on their way upstream.
 
-> **Version 1.0.3** · tested on one real Wii U (Aroma beta-26) · no third-party game ported yet
+> **Version 1.0.4** · tested on one real Wii U (Aroma beta-26) · no third-party game ported yet
 >
 > Made with supervised AI; every ✅ below was checked by a person on a physical console. [How it was made ↓](#how-this-project-was-made)
 
@@ -42,7 +42,8 @@ The only changes to SDL are fixes on their way upstream.
 | Indirect draws and dispatches | ⚠️ | the CPU reads the arguments; if compute wrote them, the CPU waits for the GPU |
 | Geometry / tessellation shaders | ❌ | not through `SDL_gpu`, which has no such stages; [GX2 has geometry shaders](docs/COMPATIBILITY.md#geometry-shaders) |
 | BC6H, BC7, ASTC, cubemap arrays | ❌ | |
-| HDR, more than 2 windows | ❌ | |
+| HDR rendering (float render targets, tone mapped to SDR) | ✅ | `RGBA16F`, `RGBA32F`, `R11G11B10` |
+| HDR output, more than 2 windows | ❌ | the console outputs SDR |
 | OpenGL, GLES, Vulkan | ❌ | no such layer; use `SDL_Renderer` or `SDL_gpu` |
 
 ### System
@@ -89,7 +90,7 @@ The only change to the examples is how they create the device and load their sha
 | Aroma module | `sdl3.wms` | SDL3 installed once on the SD card, shared by every app. |
 | Import library | `libSDL3_module.a` | What an app links to use the module. |
 | Static library | `wiiu-sdl3-gx2` | SDL + GPU backend as a normal devkitPro portlib. |
-| SDL 3.4.19 | `external/SDL` | The [`wut-port`](https://github.com/dborth/SDL/tree/wut-port) branch plus two fixes not merged yet (GPU render driver, BGRA render targets), pinned in [our fork](https://github.com/N3koSempai/SDL). |
+| SDL 3.4.19 | `external/SDL` | The [`wut-port`](https://github.com/dborth/SDL/tree/wut-port) branch plus changes not merged yet (GPU render driver and BGRA render target fixes, more render target formats, MRT), pinned in [our fork](https://github.com/N3koSempai/SDL). |
 
 ### Module or static library?
 
@@ -125,7 +126,7 @@ Linux with devkitPro (devkitPPC, wut, WUMS). Details in [docs/GETTING_STARTED.md
 tools/fetch-externals.sh            # SDL, WUMS, CafeGLSL at the tested versions
 tools/install-wums.sh               # module only: build and install WUMS
 tools/build-sdl.sh                  # SDL 3.4.19          -> workspace/sdl_build/libSDL3.a
-tools/build-portlib.sh              # static package      -> workspace/portlib/wiiu-sdl3-gx2-1.0.3-1.tar.gz
+tools/build-portlib.sh              # static package      -> workspace/portlib/wiiu-sdl3-gx2-1.0.4-1.tar.gz
 tools/isolate-sdl.sh                # prepare SDL's global state for a module
 tools/wiiu-make.sh -C src/module    # Aroma module        -> src/module/sdl3.wms
 tools/gen-sdl3-import.sh            # import library      -> workspace/sdl3_import/libSDL3_module.a

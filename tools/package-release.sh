@@ -103,5 +103,5 @@ tar -C "$S/lib" -czf "$OUTD/libSDL3_module-$VER.tar.gz" "libSDL3_module-$VER"
 sed "s/{{WMS_SHA256}}/$WMS_SHA/g" "$NOTES" > "$OUTD/RELEASE_NOTES.md"   # the notes name the exact module file that was tested
 ! grep -q "{{" "$OUTD/RELEASE_NOTES.md" || die "the release notes still have an unfilled {{placeholder}}"
 rm -rf "$S"
-( cd "$OUTD" && sha256sum *.zip *.tar.gz RELEASE_NOTES.md > SHA256SUMS )
+( cd "$OUTD" && sha256sum *.zip *.tar.gz > SHA256SUMS )   # RELEASE_NOTES.md is the release description, not a download
 echo; echo "release $VER ready in $OUTD:"; ls -la "$OUTD" | awk 'NR>1{print "  "$5"  "$9}'

@@ -1,6 +1,7 @@
 # PR a `dborth/SDL` (rama `wut-port`): renderer `gpu` y render targets BGRA
 
-**Estado: rama local `gx2-render-fixes` del fork, pendiente de push. Probado en consola.** El PR lo abre el responsable desde la web.
+**Estado: el PR espera a MSAA.** La rama a enviar será `gx2-hdr` (fcb3e29), que contiene `gx2-render-fixes` más HDR, MRT y formatos de 1 y 2
+canales; el título y el texto de abajo hay que ampliarlos antes de abrirlo.
 
 ## Rama
 Tres commits sobre `ca2f248` (cabeza: `705be17`):
@@ -8,7 +9,7 @@ Tres commits sobre `ca2f248` (cabeza: `705be17`):
 2. `gpu_suite: B8G8R8A8 render target tests`
 3. `gpu/gx2: write B8G8R8A8 render targets in BGRA order`
 
-La versión 1.0.3 de este repositorio fija SDL a esa cabeza. **No reescribir la rama después del push**: la release apunta a ese commit.
+La 1.0.3 fija SDL a esa cabeza y la 1.0.4 a la de `gx2-hdr`. **No reescribir la rama después del push**: la release apunta a ese commit.
 Cuando el PR se mergee, `SDL_URL`/`SDL_SHA` y el `PKGBUILD` vuelven a `dborth/SDL`.
 
 ## Comprobado
