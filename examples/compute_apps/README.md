@@ -8,7 +8,7 @@ Three apps for compute in the SDL_gpu driver. Each logs to `sd:/<name>.txt`; HOM
 | `compute_spritebatch` | 8192 sprites built by a kernel every frame; times both sync modes | `compute_sprites.txt` |
 | `compute_image` | Kernels writing storage textures: formats, partial write, mip, array layer, `cycle` | `compute_image.txt` |
 
-They need an SDL whose GX2 backend has compute (not in the pinned SDL yet):
+They need an SDL whose GX2 backend has compute (the pinned SDL has it):
 
 ```bash
 examples/compute_apps/build_shaders.sh

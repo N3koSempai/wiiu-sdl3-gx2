@@ -178,7 +178,7 @@ info.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;  SDL_GPUShader *fs = SDL_CreateGPUSha
 ```
 
 Your code that targets other platforms keeps its SPIR-V / DXIL / MSL paths; add a branch for `SDL_GetGPUShaderFormats(dev) & SDL_GPU_SHADERFORMAT_PRIVATE`.
-The rules shaders must follow (binding sets, what is rejected: compute, storage buffers, ...) are in [SHADERS.md](SHADERS.md).
+The rules shaders must follow (binding sets, what `wiiu-shaderc` rejects: compute, storage images, ...) are in [SHADERS.md](SHADERS.md).
 
 ## 6. Files, audio and input
 

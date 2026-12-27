@@ -110,7 +110,8 @@ tools/wiiu-shaderc --storage -vs my.vert -fs my.frag -o my.gsh
 
 The tool stops with a plain message instead of producing a shader that would misbehave:
 
-- compute, geometry and tessellation shaders (by extension, or by content in SPIR-V);
+- compute, geometry and tessellation shaders (by extension, or by content in SPIR-V). The driver does run compute: build those shaders with
+  `computec` instead ([COMPATIBILITY.md](COMPATIBILITY.md#compute));
 - **storage buffers** (SSBO) unless `--storage` is given (see below) and storage images (`imageLoad` / `imageStore`, `RWTexture`);
 - 64-bit types;
 - sample-rate shading, multiview, multiviewport;

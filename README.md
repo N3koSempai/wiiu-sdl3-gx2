@@ -38,8 +38,8 @@ SDL itself is **not modified**.
 | Shaders (GLSL / HLSL / SPIR-V) | ⚠️ | converted ahead of time to `.gsh` with `wiiu-shaderc` |
 | MSAA | 🚧 | runs at 1× |
 | `SDL_gpu`: read-only storage buffers and textures | ⚠️ | vertex and fragment; storage buffers need the CafeGLSL `wiiu` fork to compile, see [docs/SHADERS.md](docs/SHADERS.md) |
-| Compute shaders, writable storage | ❌ | not implemented by the backend |
-| Indirect draws | ❌ | |
+| Compute shaders, writable storage buffers and textures | ⚠️ | hardware only; a kernel cannot read what it writes, no atomics; shaders need the CafeGLSL `wiiu` fork and `computec` ([limits](docs/COMPATIBILITY.md#compute)). Tested with SDL linked statically, not yet through the module |
+| Indirect draws and dispatches | ⚠️ | the CPU reads the arguments; if compute wrote them, the CPU waits for the GPU |
 | Geometry / tessellation shaders | ❌ | |
 | BC6H, BC7, ASTC, cubemap arrays | ❌ | |
 | HDR, more than 2 windows | ❌ | |
@@ -74,7 +74,7 @@ SDL itself is **not modified**.
 | ❌ Fail to start (storage textures, cubemap array) | 2 / 35 |
 | Hang | 0 |
 
-The only change to the examples is how they create the device and load their shaders.
+The only change to the examples is how they create the device and load their shaders. These results are from before the driver had compute and indirect draws; they have not been run again.
 
 👉 **Full details, limits and per-example results:** [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)
 
@@ -84,7 +84,7 @@ The only change to the examples is how they create the device and load their sha
 
 | Piece | Path | What it is |
 |---|---|---|
-| GPU backend | `external/SDL/src/gpu/gx2` | Translates `SDL_gpu` to GX2. Part of the `wut-port` branch of SDL (merged from [dborth/SDL#2](https://github.com/dborth/SDL/pull/2) and [#3](https://github.com/dborth/SDL/pull/3)). |
+| GPU backend | `external/SDL/src/gpu/gx2` | Translates `SDL_gpu` to GX2. Part of the `wut-port` branch of SDL (merged from [dborth/SDL#2](https://github.com/dborth/SDL/pull/2) and [#3](https://github.com/dborth/SDL/pull/3) and [#4](https://github.com/dborth/SDL/pull/4)). |
 | Shader converter | `tools/wiiu-shaderc` | GLSL / HLSL / SPIR-V → `.gsh` for the Wii U GPU. |
 | Aroma module | `sdl3.wms` | SDL3 installed once on the SD card, shared by every app. |
 | Import library | `libSDL3_module.a` | What an app links to use the module. |

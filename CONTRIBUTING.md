@@ -89,7 +89,7 @@ A faulty `sdl3.wms` can leave a console on a black screen **while Aroma is start
 | Add continuous integration that builds everything | no |
 | Ask the WiiUModuleSystem authors which license is intended for modules built with it (their repository says LGPL, some headers say GPL or MIT), and record the answer in `docs/THIRD_PARTY_LICENSES.md` | no (an issue upstream) |
 | Translate the Spanish working notes in `docs/notes-es/` to English | no |
-| Cheap driver speedups: reuse unchanged uniforms (P-1), indirect draw read on the CPU (C-2) — see `docs/notes-es/POST_MVP.md` | for testing |
+| Cheap driver speedups: reuse unchanged uniforms (P-1) — see `docs/notes-es/POST_MVP.md` | for testing |
 
 ## Reporting a problem
 

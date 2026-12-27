@@ -24,7 +24,7 @@ The Aroma version was identified from its files: all 13 official modules on the 
 | SDL 2D renderer (`SDL_Renderer`) | ✔ (the port's own `GX2` renderer; since 1.0.3 SDL's `gpu` renderer, on SDL_gpu, can also be selected with `SDL_HINT_RENDER_DRIVER`) |
 | SDL_gpu: textures, 3D, depth/stencil, instancing, render targets, mipmaps, blits | ✔ |
 | SDL_gpu: read-only storage buffers and textures (vertex and fragment) | ✔ (since 1.0.3; hardware only, not in Cemu; shaders that read a storage buffer need the CafeGLSL `wiiu` fork, see `docs/SHADERS.md`) |
-| SDL_gpu: compute, writable storage, indirect draw | ✘ |
+| SDL_gpu: compute, writable storage, indirect draw and dispatch | ◐ (since 1.0.3; hardware only; [limits](#compute); tested with SDL linked statically, not yet through the module) |
 | SDL_gpu: MSAA | ○ (runs at 1×) |
 | Shaders | ◐ only precompiled `.gsh`, made with `wiiu-shaderc` |
 | Threads, mutexes, semaphores, timers | ✔ |
@@ -154,6 +154,24 @@ The GPU runs **precompiled `.gsh` binaries**; nothing compiles shaders on the co
 
 ---
 
+## Compute
+
+Compute passes work in the driver since [dborth/SDL#4](https://github.com/dborth/SDL/pull/4). The SDL test suite (`gpu_suite`, linked statically)
+passed on the console; the Aroma module has **not** been tested with compute yet. The full list of rules is in
+`external/SDL/docs/README-wiiu.md` ("Compute").
+
+- **Hardware only:** Cemu does not execute compute shaders.
+- Shaders are compiled from GLSL 450 with `computec`, not with `wiiu-shaderc`:
+  `external/SDL/build-scripts/wiiu/build-cafeglsl-wiiu.sh`, then `build-computec.sh` in the same folder.
+- All resources of a kernel share one `binding` sequence: samplers, read-only storage textures, read-only storage buffers, writable storage
+  textures, writable storage buffers. This is **not** the per-set numbering of SDL_gpu's SPIR-V convention.
+- **A kernel cannot read what it writes** inside a dispatch. No atomics. Shared memory works only in limited cases.
+- A `uint` written by a shader reaches memory **big-endian**: 8 and 16-bit values packed into it come out in the reverse order of a PC.
+- Each writable resource is copied into the export buffer and back on every dispatch, so large ones are expensive.
+- Indirect arguments are read by the CPU; if compute wrote them, the CPU waits for the GPU at that point.
+
+---
+
 ## 5. Advanced: what's not implemented, and what could be done
 
 ### 5.1 Not possible on this hardware / system software (✘)
@@ -162,8 +180,7 @@ The driver reports these with a clear error (`SDL_gpu/GX2: not supported: …`) 
 
 | Feature | Why | Notes |
 |---|---|---|
-| Writable storage buffers and storage textures in graphics shaders | the GPU writes memory only through export buffers (compute or stream-out); there is no write path from a normal draw | read-only storage works (see above) |
-| Indirect draws (`SDL_DrawGPUPrimitivesIndirect`, indexed) | GX2 has no indirect draw | |
+| Writable storage buffers and storage textures in graphics shaders | the GPU writes memory only through export buffers (compute or stream-out); there is no write path from a normal draw | read-only storage and writes from compute work |
 | Geometry and tessellation shaders | not supported by CafeGLSL / GX2 | `wiiu-shaderc` rejects them (exit code 2) |
 | Texture formats BC6H, BC7, ASTC | the GPU does not have them | BC1–BC5 work |
 | Cubemap arrays | GX2 has no such dimension | cubemaps and 2D/3D arrays work |
@@ -180,11 +197,7 @@ These are **ideas analysed on paper; none is built or tested on the console.** E
 | Item | What it would take | Unblocks | Effort |
 |---|---|---|---|
 | **MSAA** | Multisampled render targets and resolve in the driver | `TriangleMSAA` runs at 1× today | medium |
-| **Indirect draw read on the CPU** (C-2) | Read the argument buffer on the CPU and issue a normal draw | `DrawIndirect` when the CPU wrote the buffer | low |
-| **Compute as a fragment pass** (C-4) | Rewrite a one-thread-per-pixel kernel as a full-screen fragment shader writing to render targets | simple kernels (`BasicCompute`, `ComputeUniforms`, `ComputeSampler`) | medium-high |
-| **Compute on the CPU** (C-5) | Convert SPIR-V to C at build time and run it on the three cores | any compute, slowly | medium |
 | **Read/write storage in graphics** (C-3) | Needs stream-out or raw GPU command emission; no general translation | – | high, doubtful |
-| **Native compute and writable buffers** | The Cafe OS GX2 library exports compute and export-buffer entry points (`GX2DispatchCompute`, `GX2SetShaderExportBuffer`, …) that wut does not declare, and the CafeGLSL `wiiu` fork can compile compute shaders. Buffers, textures, images and shared memory work on the console without SDL (`examples/compute_probe`, `examples/compute_checks`); the driver does not use compute yet | `BasicCompute`, `ComputeUniforms`, `ComputeSampler`, `CopyAndReadback` | high; needs the fork and console verification |
 | **Fused uniform block** (P-2) | `wiiu-shaderc` merges vertex and fragment uniforms into one block | ~0.2 µs per draw | medium; only if a real game is CPU-bound |
 | **Reuse unchanged uniforms** (P-1) | Skip the copy when the data is the same as the last push | CPU time per draw | low |
 | **Check HLSL-made `.gsh` on screen** (S-1) | A console run comparing both conversion paths | confidence only | low (needs a console) |
@@ -207,7 +220,7 @@ The full reasoning for each is in `docs/notes-es/POST_MVP.md` (Spanish working n
   so the last frame, `SDL_WaitForGPUIdle` and `SDL_DestroyGPUDevice` are safe to call (before 1.0.1 they hung the console).
 - **Module mode needs `sndcore2`.** The audio library of the console must be imported by the app. The import library does this
   automatically; if you call the module by hand through `OSDynLoad` you must import it yourself, or opening an audio device hangs.
-- **Versions.** SDL is pinned to **3.4.19** (the `wut-port` branch, commit `5b5710c`, which includes the GX2 backend). The module has version 1.0.3 and **ABI version 1**.
+- **Versions.** SDL is pinned to **3.4.19** (the `wut-port` branch, commit `ca2f248`, which includes the GX2 backend). The module has version 1.0.3 and **ABI version 1**.
   Adding SDL functions does not change the ABI; removing or changing one does, and the app then refuses to start with a clear message.
 - **Cemu.** The static build runs in Cemu; the module does not. Cemu differs from the console: it needs
   `SDL_GPU_GX2_UBO_INVALIDATE=perpush`, reading render targets back returns zeros, and cubemap faces can come out mixed. When the two
@@ -219,14 +232,14 @@ The full reasoning for each is in `docs/notes-es/POST_MVP.md` (Spanish working n
 ## 7. Public SDL_gpu_examples on a real console
 
 The 35 examples of [SDL_gpu_examples](https://github.com/TheSpydog/SDL_gpu_examples) were run unmodified (except the file that picks the
-shader format and loads the converted shaders). Result: **24 run without any driver error, 9 run with the expected "not supported"
+shader format and loads the converted shaders), before the driver had compute and indirect draws. Result: **24 run without any driver error, 9 run with the expected "not supported"
 warnings, 2 fail to start, none hang.** The 24 were judged correct by eye on the TV; this was a quick review, not a pixel comparison.
 
 | Example(s) | Result | Reason |
 |---|---|---|
 | ClearScreen, ClearScreenMultiWindow, BasicTriangle, BasicVertexBuffer, CullMode, BasicStencil, InstancedIndexed, TexturedQuad, TexturedAnimatedQuad, Clear3DSlice, CopyConsistency, Texture2DArray, Cubemap, WindowResize, Blit2DArray, BlitCube, BlitMirror, GenerateMipmaps, Latency, DepthSampler, DepthArray, Bloom, UploadStride, TriangleMSAA (runs at 1×) | ✔ | |
-| BasicCompute, ComputeUniforms, ToneMapping, ComputeSampler, ComputeSpriteBatch | ✘ warnings | compute, storage textures |
-| DrawIndirect | ✘ warning | indirect draw |
+| BasicCompute, ComputeUniforms, ToneMapping, ComputeSampler, ComputeSpriteBatch | ? (warnings before compute existed) | not run again with compute; the shaders must be rebuilt with `computec` |
+| DrawIndirect | ? (warning before indirect draws existed) | not run again |
 | CopyAndReadback | ✘ warning | storage buffers |
 | PullSpriteBatch | ○ not run | read-only storage buffer in the vertex shader: the driver supports it, the shader must be rebuilt with `wiiu-shaderc --storage` (CafeGLSL `wiiu` fork) |
 | CompressedTextures | ◐ | BC1–BC5 correct; BC6H/BC7/ASTC do not exist on the GPU |
