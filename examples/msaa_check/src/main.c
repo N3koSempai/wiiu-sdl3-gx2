@@ -21,13 +21,6 @@ typedef struct
 static bool in_pass;
 static bool trace;   /* set by HOME: log every step of the frame that was interrupted, to find where a hang is */
 
-static void step(const char *what)
-{
-    if (trace) {
-        note(what);
-    }
-}
-
 static void note(const char *what)
 {
     FILE *f = fopen("fs:/vol/external01/msaa_check.txt", "a");
@@ -43,6 +36,13 @@ static void SDLCALL to_file(void *u, int category, SDL_LogPriority priority, con
     (void)category;
     if (priority >= SDL_LOG_PRIORITY_WARN) {
         note(msg);
+    }
+}
+
+static void step(const char *what)
+{
+    if (trace) {
+        note(what);
     }
 }
 
