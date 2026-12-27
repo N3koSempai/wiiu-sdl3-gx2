@@ -36,7 +36,7 @@ screen.** If the picture is upside down, the SDL in use does not have the viewpo
 `prebuilt/snake.wuhb` is the console variant, ready to copy to `wiiu/apps/` on the SD card. It is a test binary, rebuilt only when the
 driver changes, so check the version it was built from:
 
-- SDL: fork branch `gx2-wiiu-bundle` (viewport fix, GPU render driver shaders, read-only storage), `SDL_RENDER_GPU=ON`
+- SDL: the commit pinned by `tools/fetch-externals.sh` for version 1.0.3, `SDL_RENDER_GPU=ON`
 - SHA-256: `03faa5038f31162538acbf4c96cb4ad749304153f5a38a01733705a134f901c3`
 
-That binary predates the merge into `wut-port`; `tools/build-snake.sh` builds the current one.
+`tools/build-snake.sh` builds the same program from source.

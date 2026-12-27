@@ -8,7 +8,7 @@
 #   EXTERNAL_DIR=/some/dir tools/fetch-externals.sh      # fetch somewhere else (used by the checks)
 #
 # What each is for:
-#   SDL                 the Wii U port of SDL3 (dborth/SDL, branch wut-port), unmodified      -> tools/build-sdl.sh
+#   SDL                 the Wii U port of SDL3 (dborth/SDL wut-port plus fixes not merged yet)  -> tools/build-sdl.sh
 #   WiiUModuleSystem    WUMS: the library and rules that build Aroma modules (.wms)            -> tools/install-wums.sh
 #   CafeGLSL (release)  glslcompiler, the GLSL -> .gsh compiler on the PC                      -> tools/wiiu-shaderc
 #   SDL_gpu_examples    the public SDL_gpu examples, to test the driver                        -> tools/fetch-gpu-examples.sh
@@ -20,7 +20,7 @@ EXT="${EXTERNAL_DIR:-$ROOT/external}"
 mkdir -p "$EXT"
 
 # ---- pinned versions (change them together with docs/THIRD_PARTY_LICENSES.md) ----------------------------------------------
-SDL_URL=https://github.com/dborth/SDL.git;                    SDL_SHA=ca2f2486734b825a4d0ceffcf7249f74d7a8d738   # wut-port + GX2 SDL_gpu backend (PRs #2, #3 and #4), SDL 3.4.19
+SDL_URL=https://github.com/N3koSempai/SDL.git;                SDL_SHA=705be17613e8c3c7ca57ee8fc29e472e75f77f93   # dborth wut-port ca2f248 + the fixes of docs/notes-es/PR_RENDER.md, SDL 3.4.19
 WUMS_URL=https://github.com/wiiu-env/WiiUModuleSystem.git;    WUMS_SHA=2f0b0303509bbf22bf06747778b5640d6f1c1830  # WUMS 0.3.6
 EXAMPLES_URL=https://github.com/TheSpydog/SDL_gpu_examples.git; EXAMPLES_SHA=c20307e1aa39990ccf338069fbe450de67c4f270
 CAFE_VER=1.0.0-rc1

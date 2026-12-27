@@ -110,7 +110,7 @@ Defences now in the repository: `tools/check-module-wraps.sh` fails a build that
 
 ## 8. Versions and compatibility
 
-- SDL is pinned to **3.4.19** (`wut-port`, commit `ca2f248`), unmodified; it already includes the GX2 backend.
+- SDL is pinned to **3.4.19** (`wut-port` at `ca2f248` plus two fixes not merged yet, commit `705be17` of our fork); it already includes the GX2 backend.
 - `homebrew_sdl3_abi_version()` returns 1. It changes when a function is **removed or changed**; adding functions does not change it, and an older app keeps working.
   The import library and the module are published together.
 - The module's own version (1.0.3) is independent of SDL's.

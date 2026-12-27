@@ -1,6 +1,6 @@
 # Maintainer: N3koSempai
 #
-# SDL 3.4.19 (dborth/SDL, branch wut-port, which includes the SDL_gpu driver on top of GX2), as ONE static libSDL3.a for the Wii U.
+# SDL 3.4.19 (dborth/SDL wut-port, which includes the SDL_gpu driver on top of GX2, plus fixes not merged yet), as ONE static libSDL3.a for the Wii U.
 # It replaces the stock wiiu-sdl3 library: same API and file names, with SDL_gpu available. This package contains NO WiiUModuleSystem
 # code (that is only in the Aroma module sdl3.wms): it is zlib-licensed.
 #
@@ -25,10 +25,10 @@ groups=('wiiu-portlibs')
 
 _repo="${WIIU_SDL3_GX2_REPO:-https://github.com/N3koSempai/wiiu-sdl3-gx2.git}"
 _ref="${WIIU_SDL3_GX2_REF:-tag=v$pkgver}"
-_sdl_commit=ca2f2486734b825a4d0ceffcf7249f74d7a8d738        # SDL 3.4.19, branch wut-port, with the GX2 backend (see tools/fetch-externals.sh)
+_sdl_commit=705be17613e8c3c7ca57ee8fc29e472e75f77f93        # wut-port plus fixes not merged yet (see tools/fetch-externals.sh)
 
 source=("$pkgname::git+${_repo}#${_ref}"
-        "SDL::git+https://github.com/dborth/SDL.git#commit=${_sdl_commit}")
+        "SDL::git+https://github.com/N3koSempai/SDL.git#commit=${_sdl_commit}")
 sha256sums=('SKIP' 'SKIP')      # git sources are pinned by tag / commit, not by a checksum
 
 prepare() {

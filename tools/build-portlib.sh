@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the static portlib "wiiu-sdl3-gx2": SDL 3.4.19 (wut-port, unmodified) + our SDL_gpu->GX2 driver, in ONE libSDL3.a.
+# Builds the static portlib "wiiu-sdl3-gx2": SDL 3.4.19 (wut-port plus pending fixes) + our SDL_gpu->GX2 driver, in ONE libSDL3.a.
 # The result is staged in workspace/portlib/stage (it does NOT touch $DEVKITPRO) and packed as a tarball laid out for
 # /opt/devkitpro/portlibs/wiiu. An app that links it needs no project paths: -I<prefix>/include -L<prefix>/lib -lSDL3 -lm -lwut.
 #
@@ -44,7 +44,7 @@ cp LICENSE "$PREFIX/share/licenses/$PKGNAME/LICENSE"   # this project (zlib)
 cp "$SDLSRC/LICENSE.txt" "$PREFIX/share/licenses/$PKGNAME/LICENSE-SDL.txt" 2>/dev/null || cp "$SDLSRC"/LICEN[CS]E* "$PREFIX/share/licenses/$PKGNAME/" 2>/dev/null || true
 cat > "$PREFIX/share/licenses/$PKGNAME/README" <<EOF
 $PKGNAME $PKGVER-$PKGREL
-Contains SDL $SDL_VERSION (dborth/SDL, branch wut-port), which includes the SDL_gpu backend on top of GX2.
+Contains SDL $SDL_VERSION (dborth/SDL wut-port plus fixes not merged yet), which includes the SDL_gpu backend on top of GX2.
 It replaces the stock wiiu-sdl3 library (provides/conflicts wiiu-sdl3): same API and file names, with SDL_gpu available.
 EOF
 

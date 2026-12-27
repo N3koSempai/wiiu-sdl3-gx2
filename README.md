@@ -6,7 +6,7 @@
 
 The existing Wii U port of SDL3 only had the simple 2D renderer. This project adds a **GPU backend for `SDL_gpu`** (shaders, 3D, depth,
 render targets, instancing), a **shader converter**, and an **Aroma module** so every app shares one copy of SDL.
-SDL itself is **not modified**.
+The only changes to SDL are fixes on their way upstream.
 
 > **Version 1.0.3** · tested on one real Wii U (Aroma beta-26) · no third-party game ported yet
 >
@@ -89,7 +89,7 @@ The only change to the examples is how they create the device and load their sha
 | Aroma module | `sdl3.wms` | SDL3 installed once on the SD card, shared by every app. |
 | Import library | `libSDL3_module.a` | What an app links to use the module. |
 | Static library | `wiiu-sdl3-gx2` | SDL + GPU backend as a normal devkitPro portlib. |
-| SDL 3.4.19 | `external/SDL` | The [`wut-port`](https://github.com/dborth/SDL/tree/wut-port) branch, unmodified, pinned to the commit that includes the GX2 backend. |
+| SDL 3.4.19 | `external/SDL` | The [`wut-port`](https://github.com/dborth/SDL/tree/wut-port) branch plus two fixes not merged yet (GPU render driver, BGRA render targets), pinned in [our fork](https://github.com/N3koSempai/SDL). |
 
 ### Module or static library?
 
@@ -140,7 +140,7 @@ tools/gen-sdl3-import.sh            # import library      -> workspace/sdl3_impo
 | This project's code | **zlib** ([LICENSE](LICENSE)), same as SDL |
 | Static library, import library | zlib only |
 | `sdl3.wms` module | **GPL-3.0-or-later**: it includes WiiUModuleSystem code (GPL-3.0-or-later, LGPL-3.0, MIT) |
-| SDL (`external/SDL`) | zlib, unmodified |
+| SDL (`external/SDL`) | zlib, with the fixes named above |
 | CafeGLSL (shader compiler) | Mesa fork, mix of permissive licenses |
 
 For a closed-source app, the static library is the simpler choice. Reasons and release requirements:

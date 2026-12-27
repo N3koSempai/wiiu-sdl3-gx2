@@ -9,7 +9,7 @@ now is, working or not. See [what is untested](docs/COMPATIBILITY.md#8-not-teste
 
 - The code was written mostly by AI under supervision; **every claim of "works" must come from a person running it on a physical Wii U.**
   When you add something, say how it was tested (console, Cemu, or only compiled).
-- **Do not edit `external/SDL`.** It is the `wut-port` branch of SDL, unmodified. The GPU driver lives in SDL itself (`src/gpu/gx2`):
+- **Do not edit `external/SDL`.** It is the `wut-port` branch of SDL (plus, until they are merged, fixes pinned from our fork). The GPU driver lives in SDL itself (`src/gpu/gx2`):
   changes to it go upstream as a pull request to [dborth/SDL](https://github.com/dborth/SDL) (`wut-port`), and then `SDL_SHA` in
   `tools/fetch-externals.sh` is bumped here. Everything the module needs to change in SDL's behaviour is done when linking (see
   `tools/isolate-object.sh`).
