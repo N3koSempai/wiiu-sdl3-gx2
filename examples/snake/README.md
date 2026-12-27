@@ -37,6 +37,6 @@ screen.** If the picture is upside down, the SDL in use does not have the viewpo
 driver changes, so check the version it was built from:
 
 - SDL: the commit pinned by `tools/fetch-externals.sh` for version 1.0.4, `SDL_RENDER_GPU=ON`
-- SHA-256: `24f2476c68e215a6eda9ff37f89f4a031ff9c83e69ac4dc33b91933ba7c6813d`
+- SHA-256: `6464ca3e5c6d63a8d1b3640112c445947b0aef9fba3acc80b64e105e9b83fe99`
 
 `tools/build-snake.sh` builds the same program from source.
