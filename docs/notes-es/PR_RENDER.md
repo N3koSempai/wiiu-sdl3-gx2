@@ -1,7 +1,8 @@
 # PR a `dborth/SDL` (rama `wut-port`): renderer `gpu`, formatos, MRT, HDR y MSAA
 
-**Estado: listo para enviar.** Rama `gx2-pr` del fork (`1c04908`, árbol idéntico al probado en `gx2-msaa`), 6 commits sobre `ca2f248` (cabeza de `wut-port` el 27 dic). El PR lo abre
-el responsable desde la web: base `dborth:wut-port`, comparar con `N3koSempai:gx2-pr`.
+**Estado: listo para enviar cuando se suba el último commit.** Rama `gx2-pr` del fork (`f910f23`), 7 commits sobre `ca2f248` (cabeza de
+`wut-port` el 27 dic). El séptimo (cierre desde HOME) está solo en local. El PR lo abre el responsable desde la web: base `dborth:wut-port`,
+comparar con `N3koSempai:gx2-pr`.
 
 Sustituye al texto anterior (solo renderer `gpu` y BGRA). La 1.0.3 y la 1.0.4 fijan SDL a commits que son antecesores de esta rama: **no
 reescribirla**. MSAA aún no está en ninguna versión de este repositorio.
@@ -24,6 +25,10 @@ A batch of GX2 backend work on top of #4: two fixes, the missing render target f
 - **Only two color targets were written** with three or more fragment outputs: CafeGLSL v1.0.0-rc1 fills `cb_shader_control` wrongly (fixed
   upstream in Exzap/CafeGLSL#16, not released yet). The driver now derives it from `cb_shader_mask`, so existing `.gsh` files work.
 
+- **Closing from the HOME menu could hang** when the application handles events inside a render pass: the next `GX2DrawEx` after the GPU was
+  released never returned. The driver already skipped flushes and waits in that state; now it records no GPU commands at all. This is older
+  than this PR.
+
 **Features**
 
 - One and two channel color targets (`R8`, `R8G8`, `R16`, `R16G16`, `R32`, `R32G32`), several of which SDL_gpu requires.
@@ -38,5 +43,6 @@ A batch of GX2 backend work on top of #4: two fixes, the missing render target f
 and exceeding it is a failure.
 
 Tested on a Wii U: `gpu_suite` 210 results, 0 failed; palette, YUV, NV and `ARGB8888` target textures through the render driver; a 720p 4x
-target resolved into the swapchain, including HOME and back.
-Not tested: HOME inside a render pass with a BGRA or multisample target. Cemu cannot validate the BGRA, MRT or multisample results.
+target resolved into the swapchain, including HOME and back; HOME and back in the middle of a render pass with 4x `RGBA8` and `BGRA` targets,
+and closing from HOME there (`BGRA`). The last commit was tested with that HOME program, not with `gpu_suite` again.
+Cemu cannot validate the BGRA, MRT or multisample results.
