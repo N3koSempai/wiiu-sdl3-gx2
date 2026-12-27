@@ -1,7 +1,7 @@
 # PR a `dborth/SDL` (rama `wut-port`): renderer `gpu`, formatos, MRT, HDR y MSAA
 
-**Estado: listo para enviar.** Rama `gx2-msaa` del fork (`beafab6`), 15 commits sobre `ca2f248` (cabeza de `wut-port` el 27 dic). El PR lo abre
-el responsable desde la web: base `dborth:wut-port`, comparar con `N3koSempai:gx2-msaa`.
+**Estado: listo para enviar.** Rama `gx2-pr` del fork (`1c04908`, árbol idéntico al probado en `gx2-msaa`), 6 commits sobre `ca2f248` (cabeza de `wut-port` el 27 dic). El PR lo abre
+el responsable desde la web: base `dborth:wut-port`, comparar con `N3koSempai:gx2-pr`.
 
 Sustituye al texto anterior (solo renderer `gpu` y BGRA). La 1.0.3 y la 1.0.4 fijan SDL a commits que son antecesores de esta rama: **no
 reescribirla**. MSAA aún no está en ninguna versión de este repositorio.
