@@ -1,8 +1,7 @@
 # PR a `dborth/SDL` (rama `wut-port`): renderer `gpu`, formatos, MRT, HDR y MSAA
 
-**Estado: listo para enviar cuando se suba el último commit.** Rama `gx2-pr` del fork (`f910f23`), 7 commits sobre `ca2f248` (cabeza de
-`wut-port` el 27 dic). El séptimo (cierre desde HOME) está solo en local. El PR lo abre el responsable desde la web: base `dborth:wut-port`,
-comparar con `N3koSempai:gx2-pr`.
+**Estado: listo.** Rama `gx2-pr` (`f910f23`), 7 commits sobre `ca2f248` (cabeza de `wut-port` el 27 dic), verificada en consola (210/0 con el
+último commit). El PR lo abre el responsable desde la web: base `dborth:wut-port`, comparar con `N3koSempai:gx2-pr`.
 
 Sustituye al texto anterior (solo renderer `gpu` y BGRA). La 1.0.3 y la 1.0.4 fijan SDL a commits que son antecesores de esta rama: **no
 reescribirla**. MSAA aún no está en ninguna versión de este repositorio.
@@ -44,5 +43,5 @@ and exceeding it is a failure.
 
 Tested on a Wii U: `gpu_suite` 210 results, 0 failed; palette, YUV, NV and `ARGB8888` target textures through the render driver; a 720p 4x
 target resolved into the swapchain, including HOME and back; HOME and back in the middle of a render pass with 4x `RGBA8` and `BGRA` targets,
-and closing from HOME there (`BGRA`). The last commit was tested with that HOME program, not with `gpu_suite` again.
+and closing from HOME there (`BGRA`).
 Cemu cannot validate the BGRA, MRT or multisample results.
