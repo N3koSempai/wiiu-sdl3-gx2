@@ -31,6 +31,18 @@ static void SDLCALL to_file(void *u, int category, SDL_LogPriority priority, con
     }
 }
 
+/* The application events (background, foreground) are never queued: only an event watcher sees them. */
+static bool SDLCALL lifecycle(void *u, SDL_Event *e)
+{
+    (void)u;
+    if (e->type == SDL_EVENT_DID_ENTER_BACKGROUND) {
+        note("background");
+    } else if (e->type == SDL_EVENT_DID_ENTER_FOREGROUND) {
+        note("foreground again");
+    }
+    return true;
+}
+
 static SDL_GPUDevice *dev;
 
 static SDL_GPUShader *shader(SDL_GPUShaderStage stage)
@@ -124,6 +136,7 @@ int main(int argc, char **argv)
         note(SDL_GetError());
         return 1;
     }
+    SDL_AddEventWatch(lifecycle, NULL);
     note("running");
 
     bool quit = false;
@@ -133,10 +146,6 @@ int main(int argc, char **argv)
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_EVENT_QUIT) {
                 quit = true;
-            } else if (e.type == SDL_EVENT_DID_ENTER_BACKGROUND) {
-                note("background");
-            } else if (e.type == SDL_EVENT_DID_ENTER_FOREGROUND) {
-                note("foreground again");
             }
         }
         if (quit) {

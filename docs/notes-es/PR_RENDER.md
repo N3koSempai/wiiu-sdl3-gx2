@@ -1,48 +1,42 @@
-# PR a `dborth/SDL` (rama `wut-port`): renderer `gpu` y render targets BGRA
+# PR a `dborth/SDL` (rama `wut-port`): renderer `gpu`, formatos, MRT, HDR y MSAA
 
-**Estado: el PR espera a MSAA.** La rama a enviar será `gx2-hdr` (fcb3e29), que contiene `gx2-render-fixes` más HDR, MRT y formatos de 1 y 2
-canales; el título y el texto de abajo hay que ampliarlos antes de abrirlo.
+**Estado: listo para enviar.** Rama `gx2-msaa` del fork (`beafab6`), 15 commits sobre `ca2f248` (cabeza de `wut-port` el 27 dic). El PR lo abre
+el responsable desde la web: base `dborth:wut-port`, comparar con `N3koSempai:gx2-msaa`.
 
-## Rama
-Tres commits sobre `ca2f248` (cabeza: `705be17`):
-1. `render/gpu: one sampler per texture in the Wii U advanced shader`
-2. `gpu_suite: B8G8R8A8 render target tests`
-3. `gpu/gx2: write B8G8R8A8 render targets in BGRA order`
-
-La 1.0.3 fija SDL a esa cabeza y la 1.0.4 a la de `gx2-hdr`. **No reescribir la rama después del push**: la release apunta a ese commit.
-Cuando el PR se mergee, `SDL_URL`/`SDL_SHA` y el `PKGBUILD` vuelven a `dborth/SDL`.
-
-## Comprobado
-- Consola: `gpu_suite` 156 resultados, 0 fallos (146 anteriores + 10 de BGRA). `rgpu_check`: paleta, IYUV, YV12, NV12, NV21 y un render
-  target `ARGB8888` mostrado en pantalla, bien.
-- Las pruebas BGRA sin el arreglo: 8 fallos de 10 (con la creación de esos targets permitida, como la ve el renderer).
-- La rama difiere del código probado solo en el texto de un comentario del script de shaders.
-- Sin probar: HOME dentro de un render pass con un target BGRA. Cemu ignora `COMP_SWAP` y no sirve para validar el arreglo.
+Sustituye al texto anterior (solo renderer `gpu` y BGRA). La 1.0.3 y la 1.0.4 fijan SDL a commits que son antecesores de esta rama: **no
+reescribirla**. MSAA aún no está en ninguna versión de este repositorio.
 
 ## Título
-gpu/gx2: fix the GPU render driver on the Wii U and BGRA render targets
+gpu/gx2: MSAA, HDR render targets, MRT and fixes for the GPU render driver
 
 ## Texto (en inglés)
 
-Two fixes for the GX2 backend, both found by running SDL's `gpu` render driver again (`-DSDL_RENDER_GPU=ON`, off by default).
+A batch of GX2 backend work on top of #4: two fixes, the missing render target features and MSAA.
 
-**The render driver could not be created** (my mistake in #3):
+**Fixes**
 
-```
-SDL_gpu/GX2: sampler 'SPIRV_Cross_Combinedtexture2sampler0' is at binding 3, but the shader declares 3 samplers and 0 storage textures
-```
+- **SDL's `gpu` render driver could not be created** (`-DSDL_RENDER_GPU=ON`, off by default). This one is my mistake in #3: the sampler
+  binding check added there rejects `texture_advanced`, whose `.gsh` had four texture+sampler pairs for the three slots the driver declares.
+  `build_shaders_wiiu.sh` now builds it from a temporary copy of the HLSL where texture `i` only uses sampler `i`. The shared HLSL is not
+  changed.
+- **`B8G8R8A8` render targets had red and blue exchanged.** Now the color buffer swaps on write (`CB_COLOR_INFO.COMP_SWAP`), and the clear
+  color is swapped by hand, since `GX2ClearColor` ignores that field.
+- **Only two color targets were written** with three or more fragment outputs: CafeGLSL v1.0.0-rc1 fills `cb_shader_control` wrongly (fixed
+  upstream in Exzap/CafeGLSL#16, not released yet). The driver now derives it from `cb_shader_mask`, so existing `.gsh` files work.
 
-`texture_advanced` reads `texture1` with `sampler0` or `sampler1`, and the GLSL given to CafeGLSL has one sampler per texture+sampler pair,
-so the `.gsh` had four pairs for the three slots the render driver declares and binds. The sampler binding check added during the review of
-#3 turned that into an error; before it, palette, YUV and NV textures were silently bound wrong. `build_shaders_wiiu.sh` now builds from a
-temporary copy of the HLSL where texture `i` only uses sampler `i` (slot `i` already holds the right sampler), and fails on any other pairs.
-The HLSL shared with the other backends is not changed.
+**Features**
 
-**B8G8R8A8 render targets had red and blue exchanged.** The driver reported them as unsupported, but SDL only checks that on debug devices:
-the render driver creates such targets (an `ARGB8888` target texture ends up as one). The color buffer was set up as plain `R8_G8_B8_A8`.
-Now `CB_COLOR_INFO.COMP_SWAP` is set to `SWAP_ALT` for these formats. `GX2ClearColor` ignores that field, so the clear color is swapped by
-hand. The formats are now reported as supported color targets, which SDL_gpu requires for `B8G8R8A8_UNORM`.
+- One and two channel color targets (`R8`, `R8G8`, `R16`, `R16G16`, `R32`, `R32G32`), several of which SDL_gpu requires.
+- `R11G11B10_UFLOAT` textures and render targets; float targets keep values above 1.0 (HDR rendering; the output is still SDR).
+- MSAA 2x, 4x and 8x for color and depth targets, with the `RESOLVE` and `RESOLVE_AND_STORE` store ops.
 
-Tested on a Wii U: `gpu_suite` 156 results, 0 failed (10 new BGRA tests); palette, IYUV, YV12, NV12 and NV21 textures and an `ARGB8888`
-render target shown on screen through the render driver. Cemu ignores `COMP_SWAP`, so the BGRA tests are meaningful on hardware only.
-Not tested: the HOME menu inside a render pass with a BGRA target.
+`A8` and `B5G6R5` are still not available as render targets.
+
+**Tests**
+
+`test/wiiu/gpu_suite` grows from 146 to 210 results. It could also hide results past 160 (they overwrote the last one): the limit is now 256
+and exceeding it is a failure.
+
+Tested on a Wii U: `gpu_suite` 210 results, 0 failed; palette, YUV, NV and `ARGB8888` target textures through the render driver; a 720p 4x
+target resolved into the swapchain, including HOME and back.
+Not tested: HOME inside a render pass with a BGRA or multisample target. Cemu cannot validate the BGRA, MRT or multisample results.
