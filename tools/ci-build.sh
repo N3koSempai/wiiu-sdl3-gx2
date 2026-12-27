@@ -26,6 +26,10 @@ else
   echo "already installed in $DEVKITPRO/wums: left alone"
 fi
 
+# The module embeds its build time: take it from the pinned SDL commit, so rebuilding the same sources gives the same sdl3.wms
+# (the file that was tested on a console must be byte for byte the one that is released).
+export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git -C external/SDL log -1 --format=%ct)}"
+
 step "3/9 SDL for the Wii U"
 tools/build-sdl.sh
 
