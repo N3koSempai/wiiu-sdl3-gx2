@@ -20,7 +20,7 @@ EXT="${EXTERNAL_DIR:-$ROOT/external}"
 mkdir -p "$EXT"
 
 # ---- pinned versions (change them together with docs/THIRD_PARTY_LICENSES.md) ----------------------------------------------
-SDL_URL=https://github.com/dborth/SDL.git;                    SDL_SHA=5b5710cdc145312127040605d72682d4efbedba2   # wut-port + GX2 SDL_gpu backend (PRs #2 and #3), SDL 3.4.19
+SDL_URL=https://github.com/dborth/SDL.git;                    SDL_SHA=ca2f2486734b825a4d0ceffcf7249f74d7a8d738   # wut-port + GX2 SDL_gpu backend (PRs #2, #3 and #4), SDL 3.4.19
 WUMS_URL=https://github.com/wiiu-env/WiiUModuleSystem.git;    WUMS_SHA=2f0b0303509bbf22bf06747778b5640d6f1c1830  # WUMS 0.3.6
 EXAMPLES_URL=https://github.com/TheSpydog/SDL_gpu_examples.git; EXAMPLES_SHA=c20307e1aa39990ccf338069fbe450de67c4f270
 CAFE_VER=1.0.0-rc1
