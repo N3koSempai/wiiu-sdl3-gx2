@@ -11,7 +11,7 @@ gpu/gx2: MSAA, HDR render targets, MRT and fixes for the GPU render driver
 
 ## Texto (en inglés)
 
-A batch of GX2 backend work on top of #4: two fixes, the missing render target features and MSAA.
+A batch of GX2 backend work on top of #4: fixes, the missing render target features and MSAA.
 
 **Fixes**
 
@@ -23,7 +23,6 @@ A batch of GX2 backend work on top of #4: two fixes, the missing render target f
   color is swapped by hand, since `GX2ClearColor` ignores that field.
 - **Only two color targets were written** with three or more fragment outputs: CafeGLSL v1.0.0-rc1 fills `cb_shader_control` wrongly (fixed
   upstream in Exzap/CafeGLSL#16, not released yet). The driver now derives it from `cb_shader_mask`, so existing `.gsh` files work.
-
 - **Closing from the HOME menu could hang** when the application handles events inside a render pass: the next `GX2DrawEx` after the GPU was
   released never returned. The driver already skipped flushes and waits in that state; now it records no GPU commands at all. This is older
   than this PR.
