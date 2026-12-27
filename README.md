@@ -38,7 +38,7 @@ SDL itself is **not modified**.
 | Shaders (GLSL / HLSL / SPIR-V) | ⚠️ | converted ahead of time to `.gsh` with `wiiu-shaderc` |
 | MSAA | 🚧 | runs at 1× |
 | `SDL_gpu`: read-only storage buffers and textures | ⚠️ | vertex and fragment; storage buffers need the CafeGLSL `wiiu` fork to compile, see [docs/SHADERS.md](docs/SHADERS.md) |
-| Compute shaders, writable storage buffers and textures | ⚠️ | hardware only; a kernel cannot read what it writes, no atomics; shaders need the CafeGLSL `wiiu` fork and `computec` ([limits](docs/COMPATIBILITY.md#compute)). Tested with SDL linked statically, not yet through the module |
+| Compute shaders, writable storage buffers and textures | ⚠️ | hardware only; a kernel cannot read what it writes, no atomics; shaders need the CafeGLSL `wiiu` fork and `computec` ([limits](docs/COMPATIBILITY.md#compute)). Tested with SDL linked statically and through the module |
 | Indirect draws and dispatches | ⚠️ | the CPU reads the arguments; if compute wrote them, the CPU waits for the GPU |
 | Geometry / tessellation shaders | ❌ | |
 | BC6H, BC7, ASTC, cubemap arrays | ❌ | |

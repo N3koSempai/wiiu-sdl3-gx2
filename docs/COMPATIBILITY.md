@@ -24,7 +24,7 @@ The Aroma version was identified from its files: all 13 official modules on the 
 | SDL 2D renderer (`SDL_Renderer`) | ✔ (the port's own `GX2` renderer; since 1.0.3 SDL's `gpu` renderer, on SDL_gpu, can also be selected with `SDL_HINT_RENDER_DRIVER`) |
 | SDL_gpu: textures, 3D, depth/stencil, instancing, render targets, mipmaps, blits | ✔ |
 | SDL_gpu: read-only storage buffers and textures (vertex and fragment) | ✔ (since 1.0.3; hardware only, not in Cemu; shaders that read a storage buffer need the CafeGLSL `wiiu` fork, see `docs/SHADERS.md`) |
-| SDL_gpu: compute, writable storage, indirect draw and dispatch | ◐ (since 1.0.3; hardware only; [limits](#compute); tested with SDL linked statically, not yet through the module) |
+| SDL_gpu: compute, writable storage, indirect draw and dispatch | ◐ (since 1.0.3; hardware only; [limits](#compute); tested with SDL linked statically and through the module) |
 | SDL_gpu: MSAA | ○ (runs at 1×) |
 | Shaders | ◐ only precompiled `.gsh`, made with `wiiu-shaderc` |
 | Threads, mutexes, semaphores, timers | ✔ |
@@ -157,7 +157,7 @@ The GPU runs **precompiled `.gsh` binaries**; nothing compiles shaders on the co
 ## Compute
 
 Compute passes work in the driver since [dborth/SDL#4](https://github.com/dborth/SDL/pull/4). The SDL test suite (`gpu_suite`, linked statically)
-passed on the console; the Aroma module has **not** been tested with compute yet. The full list of rules is in
+passed on the console, both linked statically and through the Aroma module. The full list of rules is in
 `external/SDL/docs/README-wiiu.md` ("Compute").
 
 - **Hardware only:** Cemu does not execute compute shaders.
