@@ -97,6 +97,26 @@ static void check_tests(SDL_Renderer *r)
         SDL_Log("%s %s: %u %u %u", ok ? "PASS" : "FAIL", test_names[i], red, green, blue);
     }
     SDL_Log("rgpu_check: %d results, %d failed", NUM_TESTS, failed);
+
+    /* Controls that do not use the advanced shader: a red fill and a red RGB texture, read back from the same target. */
+    static const Uint32 red_px[4] = { 0xFFFF0000, 0xFFFF0000, 0xFFFF0000, 0xFFFF0000 };
+    SDL_Texture *red_tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 2, 2);
+    SDL_UpdateTexture(red_tex, NULL, red_px, 8);
+    const SDL_FRect fill = { 0, 0, 50, 50 }, quad = { 60, 0, 50, 50 };
+    SDL_SetRenderDrawColor(r, 255, 0, 0, 255);
+    SDL_RenderFillRect(r, &fill);
+    SDL_RenderTexture(r, red_tex, NULL, &quad);
+    for (int i = 0; i < 2; i++) {
+        const SDL_Rect centre = { 25 + 60 * i, 25, 1, 1 };
+        SDL_Surface *s = SDL_RenderReadPixels(r, &centre);
+        Uint8 red = 0, green = 0, blue = 0, alpha = 0;
+        if (s) {
+            SDL_ReadSurfacePixel(s, 0, 0, &red, &green, &blue, &alpha);
+            SDL_DestroySurface(s);
+        }
+        SDL_Log("CONTROL %s (expected red): %u %u %u", i ? "red texture" : "red fill", red, green, blue);
+    }
+    SDL_DestroyTexture(red_tex);
     SDL_SetRenderTarget(r, NULL);
     SDL_DestroyTexture(target);
 }

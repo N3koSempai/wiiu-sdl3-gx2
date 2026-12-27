@@ -1,6 +1,6 @@
 # PR a `dborth/SDL` (rama `wut-port`): samplers del renderer `gpu`
 
-**Estado: rama local, sin push. Pendiente la prueba en consola.**
+**Estado: rama local, sin push. Probado en consola.** Falta corregir la frase "GX2 has one binding per pair" (commit, script y texto).
 
 ## Rama
 `gx2-render-gpu-samplers` en el fork, un commit (`a53247841`) sobre `ca2f248`:
@@ -21,7 +21,9 @@ Archivos: `src/render/gpu/build_shaders_wiiu.sh` y `SDL_render_private_shaders.h
 - El `.gsh` nuevo tiene `texture0sampler0`, `texture1sampler1` y `texture2sampler2` en los bindings 0, 1 y 2.
 - Cemu: el renderer se crea y las pruebas básicas de `rgpu_check` se ven bien.
 - Cemu **no** puede traducir el shader avanzado (con el antiguo falla igual): paleta, YUV y NV solo se pueden probar en consola.
-- Consola: pendiente.
+- Consola (26 dic): el renderer se crea; paleta bien (leída de vuelta); IYUV, YV12, NV12 y NV21 se ven rojos en pantalla, como deben.
+  Suite con el módulo recompilado: 146/0. La lectura de vuelta desde el render target da R y B cambiados, también con un relleno
+  rojo sin este shader: es un fallo aparte, no de este arreglo.
 
 ## Cómo se prueba
 `examples/rgpu_check` del repositorio propio: siete cuadrados (paleta nearest, linear y pixel art en verde; IYUV, YV12, NV12 y NV21 en
@@ -47,4 +49,5 @@ driver again after adding the check.
 right sampler), and fails if the shader ends up with any other pairs. The HLSL shared with the other backends is not changed. In the
 generated header only `texture_advanced_frag_private` differs.
 
-Tested: (completar con el resultado de la consola antes de enviar)
+Tested on a Wii U: the render driver is created, palette textures (nearest, linear, pixel art) read back correctly, IYUV, YV12, NV12 and
+NV21 textures show the expected colour on screen, and `gpu_suite` through a module build of SDL: 146 results, 0 failed.
