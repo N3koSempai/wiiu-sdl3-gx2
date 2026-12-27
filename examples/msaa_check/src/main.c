@@ -19,6 +19,14 @@ typedef struct
 } Vtx;
 
 static bool in_pass;
+static bool trace;   /* set by HOME: log every step of the frame that was interrupted, to find where a hang is */
+
+static void step(const char *what)
+{
+    if (trace) {
+        note(what);
+    }
+}
 
 static void note(const char *what)
 {
@@ -44,6 +52,7 @@ static bool SDLCALL lifecycle(void *u, SDL_Event *e)
     (void)u;
     if (e->type == SDL_EVENT_DID_ENTER_BACKGROUND) {
         note(in_pass ? "background (inside a render pass)" : "background (outside a render pass)");
+        trace = true;
     } else if (e->type == SDL_EVENT_DID_ENTER_FOREGROUND) {
         note(in_pass ? "foreground again (inside a render pass)" : "foreground again (outside a render pass)");
     }
@@ -252,6 +261,7 @@ int main(int argc, char **argv)
         in_pass = true;
         SDL_PumpEvents();   /* HOME is handled here, in the middle of the pass */
         in_pass = false;
+        step("events pumped");
 #else
         SDL_BindGPUGraphicsPipeline(rp, pipe[mode]);
 #endif
@@ -261,8 +271,11 @@ int main(int argc, char **argv)
         const float white[4] = {1, 1, 1, 1};
         SDL_PushGPUVertexUniformData(cb, 0, identity, sizeof(identity));
         SDL_PushGPUFragmentUniformData(cb, 0, white, sizeof(white));
+        step("uniforms pushed");
         SDL_DrawGPUPrimitives(rp, 9, 1, 0, 0);
+        step("draw done");
         SDL_EndGPURenderPass(rp);
+        step("render pass ended");
 #ifdef HOME_IN_PASS
         if (mode == 1) {
             SDL_GPUBlitInfo blit;
@@ -275,10 +288,15 @@ int main(int argc, char **argv)
             SDL_BlitGPUTexture(cb, &blit);
         }
 #endif
+        step("blit done");
         SDL_SubmitGPUCommandBuffer(cb);
+        step("frame submitted");
+        trace = false;
     }
     note("quit");
     SDL_DestroyGPUDevice(dev);
+    note("device destroyed");
     SDL_Quit();
+    note("SDL_Quit done");
     return 0;
 }
