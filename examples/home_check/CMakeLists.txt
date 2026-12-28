@@ -34,3 +34,13 @@ target_compile_options(home_fail PRIVATE -Wall)
 target_link_libraries(home_fail PRIVATE ${SDL_BLD}/libSDL3.a wut)
 wut_create_rpx(home_fail)
 wut_create_wuhb(home_fail NAME "HOME download failure")
+
+# GPU calls from one thread per core that do not stop while the HOME menu is opened and closed.
+add_executable(home_stress src/stress.c)
+target_include_directories(home_stress PRIVATE
+  ${SDL_BLD}/include-config-release/build_config ${SDL_BLD}/include-revision ${SDL_SRC}/include)
+target_compile_definitions(home_stress PRIVATE SDL_STATIC_LIB USING_GENERATED_CONFIG_H)
+target_compile_options(home_stress PRIVATE -Wall)
+target_link_libraries(home_stress PRIVATE ${SDL_BLD}/libSDL3.a wut)
+wut_create_rpx(home_stress)
+wut_create_wuhb(home_stress NAME "HOME stress")
