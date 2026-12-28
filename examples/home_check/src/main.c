@@ -13,6 +13,13 @@
 
 #include "col_gsh.h"
 
+/* home_probe: the same checks, plus a heartbeat that shows when the application gets CPU without the foreground */
+#ifdef HOME_PROBE
+#define LOG_FILE "fs:/vol/external01/home_probe.txt"
+#else
+#define LOG_FILE "fs:/vol/external01/home_check.txt"
+#endif
+
 typedef struct
 {
     float x, y, z, r, g, b, a;
@@ -23,7 +30,7 @@ static int failures;
 
 static void note(const char *fmt, ...)
 {
-    FILE *f = fopen("fs:/vol/external01/home_check.txt", "a");
+    FILE *f = fopen(LOG_FILE, "a");
     if (f) {
         va_list ap;
         va_start(ap, fmt);
@@ -321,8 +328,55 @@ static uint32_t release_callback(void *context)
 {
     (void)context;
     SDL_AddAtomicInt(&released, 1);
+#ifdef HOME_PROBE
+    note("release callback");
+#endif
     return 0;
 }
+
+#ifdef HOME_PROBE
+static SDL_AtomicInt acquired;
+static OSThread probe_thread;
+static uint8_t probe_stack[256 * 1024] __attribute__((aligned(16)));
+
+static uint32_t acquire_callback(void *context)
+{
+    (void)context;
+    SDL_AddAtomicInt(&acquired, 1);
+    note("acquire callback");
+    return 0;
+}
+
+/* Created on core 2. While the foreground is released it writes a line every half second, and two seconds in it does the work. */
+static int probe(int argc, void *argv)
+{
+    (void)argc;
+    (void)argv;
+    int seen = 0, beat = 0;
+    Uint64 since = 0;
+    bool done = false;
+    while (!SDL_GetAtomicInt(&stop)) {
+        const int n = SDL_GetAtomicInt(&released);
+        if (n != seen) {
+            seen = n;
+            beat = 0;
+            done = false;
+            since = SDL_GetTicks();
+        }
+        if (n > SDL_GetAtomicInt(&acquired)) {
+            note("beat %d, %llu ms after the release", ++beat, (unsigned long long)(SDL_GetTicks() - since));
+            if (!done && n <= 2 && SDL_GetTicks() - since >= 2000) {
+                done = true;
+                note("--- work starts, round %d", n);
+                background_work(&w);
+                SDL_SetAtomicInt(&finished, n);
+            }
+        }
+        OSSleepTicks(OSMillisecondsToTicks(500));
+    }
+    return 0;
+}
+#endif
 
 static int SDLCALL worker(void *u)
 {
@@ -365,7 +419,18 @@ int main(int argc, char **argv)
     a2c_check();
 
     ProcUIRegisterCallback(PROCUI_CALLBACK_RELEASE, release_callback, NULL, 200);
+#ifdef HOME_PROBE
+    ProcUIRegisterCallback(PROCUI_CALLBACK_ACQUIRE, acquire_callback, NULL, 200);
+    if (!OSCreateThread(&probe_thread, probe, 0, NULL, probe_stack + sizeof(probe_stack), sizeof(probe_stack), 15,
+                        OS_THREAD_ATTRIB_AFFINITY_CPU2)) {
+        note("could not create the probe thread");
+        return 1;
+    }
+    OSResumeThread(&probe_thread);
+    (void)worker;
+#else
     SDL_Thread *thread = SDL_CreateThread(worker, "background", NULL);
+#endif
     SDL_SetHint("SDL_GPU_GX2_RT_MEMORY", "mem2");
     w.stays = texture(64, 1, SDL_GPU_SAMPLECOUNT_1, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
     int round = 0;
@@ -431,7 +496,11 @@ int main(int argc, char **argv)
 
     note("exiting (round %d, worker finished round %d)", round, SDL_GetAtomicInt(&finished));
     SDL_SetAtomicInt(&stop, 1);
+#ifdef HOME_PROBE
+    OSJoinThread(&probe_thread, NULL);
+#else
     SDL_WaitThread(thread, NULL);
+#endif
     ProcUIShutdown();
     if (w.fence && round == 2) {
         SDL_ReleaseGPUFence(dev, w.fence);

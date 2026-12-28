@@ -14,3 +14,13 @@ target_compile_options(home_check PRIVATE -Wall)
 target_link_libraries(home_check PRIVATE ${SDL_BLD}/libSDL3.a wut)
 wut_create_rpx(home_check)
 wut_create_wuhb(home_check NAME "HOME check")
+
+# The same program with a heartbeat on core 2, to see when the application runs while the HOME menu is open.
+add_executable(home_probe src/main.c)
+target_include_directories(home_probe PRIVATE
+  ${SDL_BLD}/include-config-release/build_config ${SDL_BLD}/include-revision ${SDL_SRC}/include ${CMAKE_CURRENT_LIST_DIR}/../msaa_check/src)
+target_compile_definitions(home_probe PRIVATE SDL_STATIC_LIB USING_GENERATED_CONFIG_H HOME_PROBE)
+target_compile_options(home_probe PRIVATE -Wall)
+target_link_libraries(home_probe PRIVATE ${SDL_BLD}/libSDL3.a wut)
+wut_create_rpx(home_probe)
+wut_create_wuhb(home_probe NAME "HOME probe")
