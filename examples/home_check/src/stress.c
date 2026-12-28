@@ -4,16 +4,22 @@
  * signals or a hang. The core 2 thread also updates a 1280x720 texture, like a video: without merging, a few seconds in the
  * HOME menu would take all the memory.
  *
- * The screen is GRAY until the first return, then GREEN (no failures) or RED. Open HOME and go back five times, some of them
- * quickly and one after ten seconds or more, then close the application from the HOME menu.
- * Results go to sd:/home_stress.txt. */
+ * The threads start one after another, 5 seconds apart: the screen is GRAY until all of them run (25 seconds), then BLUE until
+ * the first return from HOME, then GREEN (no failures) or RED. Open HOME and go back five times, some of them quickly and one
+ * after ten seconds or more, then close the application from the HOME menu.
+ * Results go to sd:/home_stress.txt. A watchdog writes sd:/home_stress_trace.txt: a line every second, and where every thread is
+ * when the main one stops. */
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#include <coreinit/debug.h>
 #include <coreinit/foreground.h>
+#include <coreinit/mutex.h>
 #include <coreinit/thread.h>
 #include <proc_ui/procui.h>
+#include <fcntl.h>
 #include <malloc.h>
 #include <stdio.h>
+#include <unistd.h>
 
 #define LOG_FILE "fs:/vol/external01/home_stress.txt"
 #define SIZE   64
@@ -28,11 +34,13 @@ typedef struct
     SDL_GPUTransferBuffer *up, *down, *big_up, *big_down;
     SDL_GPUFence *fence;
     Uint32 expected, value;
+    bool big_checked;
+    OSThread *thread;
     SDL_AtomicInt uploads, checked, away_uploads;
 } Worker;
 
 static SDL_GPUDevice *dev;
-static SDL_AtomicInt failures, away, stop;
+static SDL_AtomicInt failures, away, stop, frames, slowest, stage, use_big;
 static Worker workers[3];
 
 static void note(const char *fmt, ...)
@@ -140,7 +148,7 @@ static void collect(Worker *w)
         fail("the download failed", w->core, 0, 0);
     } else {
         compare(w, w->down, SIZE * SIZE, "wrong value");
-        if (w->big) {
+        if (w->big_checked) {
             compare(w, w->big_down, BIG_W * BIG_H, "wrong value in the big texture");
         }
         SDL_AddAtomicInt(&w->checked, 1);
@@ -152,10 +160,12 @@ static void collect(Worker *w)
 static int SDLCALL worker(void *u)
 {
     Worker *w = (Worker *)u;
-    OSSetThreadAffinity(OSGetCurrentThread(), OS_THREAD_ATTRIB_AFFINITY_CPU0 << w->core);
+    w->thread = OSGetCurrentThread();
+    OSSetThreadAffinity(w->thread, OS_THREAD_ATTRIB_AFFINITY_CPU0 << w->core);
     SDL_Delay(1);
     while (!SDL_GetAtomicInt(&stop)) {
         collect(w);
+        const bool big = w->big && SDL_GetAtomicInt(&use_big);
         SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(dev);
         if (!cb) {
             fail("no command buffer", w->core, 0, 0);
@@ -165,13 +175,13 @@ static int SDLCALL worker(void *u)
         const Uint32 value = ((Uint32)(w->core + 1) << 24) | (++w->value & 0xFFFFFF);
         SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cb);
         upload(cp, w->up, w->tex, SIZE, SIZE, value);
-        if (w->big) {
+        if (big) {
             upload(cp, w->big_up, w->big, BIG_W, BIG_H, value);
         }
         const bool check = !w->fence && w->value % 4 == 0;
         if (check) {
             download(cp, w->tex, SIZE, SIZE, w->down);
-            if (w->big) {
+            if (big) {
                 download(cp, w->big, BIG_W, BIG_H, w->big_down);
             }
         }
@@ -186,6 +196,7 @@ static int SDLCALL worker(void *u)
         SDL_EndGPUCopyPass(cp);
         if (check) {
             w->expected = value;
+            w->big_checked = big;
             w->fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cb);
         } else {
             SDL_SubmitGPUCommandBuffer(cb);
@@ -194,7 +205,7 @@ static int SDLCALL worker(void *u)
         if (SDL_GetAtomicInt(&away)) {
             SDL_AddAtomicInt(&w->away_uploads, 1);
         }
-        SDL_DelayNS(w->big ? 2000000 : 500000);
+        SDL_DelayNS(big ? 2000000 : 500000);
     }
     return 0;
 }
@@ -218,6 +229,94 @@ static void report(const char *when)
              SDL_GetAtomicInt(&w->away_uploads), SDL_GetAtomicInt(&w->checked));
     }
     note("%s: %d failures, %u KB in use", when, SDL_GetAtomicInt(&failures), (unsigned)(mallinfo().uordblks / 1024));
+}
+
+/* ---------- the watchdog ---------- */
+
+#define TRACE_FILE "fs:/vol/external01/home_stress_trace.txt"
+static int trace_fd = -1;
+static OSThread *main_thread, watch_thread;
+static uint8_t watch_stack[64 * 1024] __attribute__((aligned(16)));
+
+/* Nothing here allocates: the thread that is stuck may hold the lock of malloc. */
+static void trace(const char *fmt, ...)
+{
+    static char line[512];
+    va_list ap;
+    va_start(ap, fmt);
+    int n = SDL_vsnprintf(line, sizeof(line) - 1, fmt, ap);
+    va_end(ap);
+    n = SDL_min(n, (int)sizeof(line) - 2);
+    line[n++] = '\n';
+    write(trace_fd, line, n);
+    fsync(trace_fd);
+}
+
+static void trace_thread(const char *name, OSThread *t)
+{
+    if (!t) {
+        return;
+    }
+    const OSMutex *m = t->mutex;
+    trace("  %s %p: state %d suspend %d prio %d pc %08x lr %08x waits for mutex %p of %p, queue %p", name, (void *)t, (int)t->state,
+          (int)t->suspendCounter, (int)t->priority, (unsigned)t->context.srr0, (unsigned)t->context.lr, (void *)m,
+          m ? (void *)m->owner : NULL, (void *)t->queue);
+    for (const OSMutex *o = t->mutexQueue.head; o; o = o->link.next) {
+        trace("    owns mutex %p, count %d", (void *)o, (int)o->count);
+        if (o == t->mutexQueue.tail) {
+            break;
+        }
+    }
+    Uint32 addr[16];
+    int n = 0;
+    addr[n++] = t->context.srr0;
+    addr[n++] = t->context.lr;
+    Uint32 sp = t->context.gpr[1];
+    while (n < 16 && sp > (Uint32)t->stackEnd && sp < (Uint32)t->stackStart - 8 && !(sp & 3)) {
+        const Uint32 up = *(const Uint32 *)sp;
+        if (up <= sp || up >= (Uint32)t->stackStart - 8 || (up & 3)) {
+            break;
+        }
+        addr[n++] = *(const Uint32 *)(up + 4);
+        sp = up;
+    }
+    for (int i = 0; i < n; i++) {
+        char symbol[96] = "";
+        OSGetSymbolName(addr[i], symbol, sizeof(symbol));
+        trace("    %08x %s", (unsigned)addr[i], symbol);
+    }
+}
+
+int main(int argc, char **argv);
+
+static int watch(int argc, void *argv)
+{
+    (void)argc;
+    (void)argv;
+    int last = -1, still = 0, dumps = 0;
+    trace("main() is at %08x", (unsigned)(uintptr_t)&main);
+    while (!SDL_GetAtomicInt(&stop)) {
+        OSSleepTicks(OSMillisecondsToTicks(1000));
+        const int now = SDL_GetAtomicInt(&frames);
+        trace("%u ms: stage %d away %d frames %d slowest %d ms uploads %d %d %d checked %d %d %d", (unsigned)SDL_GetTicks(),
+              SDL_GetAtomicInt(&stage), SDL_GetAtomicInt(&away), now, SDL_SetAtomicInt(&slowest, 0),
+              SDL_GetAtomicInt(&workers[0].uploads), SDL_GetAtomicInt(&workers[1].uploads), SDL_GetAtomicInt(&workers[2].uploads),
+              SDL_GetAtomicInt(&workers[0].checked), SDL_GetAtomicInt(&workers[1].checked), SDL_GetAtomicInt(&workers[2].checked));
+        still = now == last && !SDL_GetAtomicInt(&away) ? still + 1 : 0;
+        last = now;
+        if (still >= 2 && dumps < 8) {
+            dumps++;
+            trace("--- the main thread has not finished a frame for %d s", still);
+            trace_thread("main", main_thread);
+            trace_thread("core 0", workers[0].thread);
+            trace_thread("core 1", workers[1].thread);
+            trace_thread("core 2", workers[2].thread);
+        }
+        /* on the card before the console is switched off; opening allocates, so it goes after everything is written */
+        close(trace_fd);
+        trace_fd = open(TRACE_FILE, O_WRONLY | O_CREAT | O_APPEND, 0666);
+    }
+    return 0;
 }
 
 int main(int argc, char **argv)
@@ -249,7 +348,16 @@ int main(int argc, char **argv)
     note("a lock and unlock takes %u ns", (unsigned)((SDL_GetTicksNS() - t0) / 100000));
     SDL_DestroyMutex(m);
 
-    SDL_Thread *threads[3];
+    main_thread = OSGetCurrentThread();
+    trace_fd = open(TRACE_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    if (trace_fd < 0 || !OSCreateThread(&watch_thread, watch, 0, NULL, watch_stack + sizeof(watch_stack), sizeof(watch_stack), 4,
+                                        OS_THREAD_ATTRIB_AFFINITY_CPU2)) {
+        note("no watchdog");
+        return 1;
+    }
+    OSResumeThread(&watch_thread);
+
+    SDL_Thread *threads[3] = {NULL, NULL, NULL};
     for (int i = 0; i < 3; i++) {
         Worker *w = &workers[i];
         w->core = i;
@@ -262,13 +370,9 @@ int main(int argc, char **argv)
             w->big_down = transfer(SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, BIG_W * BIG_H * 4);
         }
     }
-    for (int i = 0; i < 3; i++) {
-        threads[i] = SDL_CreateThread(worker, "stress", &workers[i]);
-    }
-
     int round = 0;
     bool released = false;
-    Uint64 next = SDL_GetTicks() + 5000;
+    Uint64 next = SDL_GetTicks() + 5000, begin = SDL_GetTicks(), frame = begin;
     for (;;) {
         const ProcUIStatus status = ProcUIProcessMessages(TRUE);
         if (status == PROCUI_STATUS_EXITING) {
@@ -293,12 +397,32 @@ int main(int argc, char **argv)
             next += 5000;
             report("foreground");
         }
+        /* core 1, core 0, core 2, the big texture */
+        const int due = (int)((SDL_GetTicks() - begin) / 5000);
+        if (SDL_GetAtomicInt(&stage) < SDL_min(due, 5)) {
+            const int n = SDL_AddAtomicInt(&stage, 1) + 1;
+            note("stage %d", n);
+            if (n <= 3) {
+                const int core = n == 1 ? 1 : n == 2 ? 0 : 2;
+                threads[core] = SDL_CreateThread(worker, "stress", &workers[core]);
+            } else if (n == 4) {
+                SDL_SetAtomicInt(&use_big, 1);
+            }
+        }
+        const int ms = (int)(SDL_GetTicks() - frame);
+        frame = SDL_GetTicks();
+        if (ms > SDL_GetAtomicInt(&slowest)) {
+            SDL_SetAtomicInt(&slowest, ms);
+        }
+        SDL_AddAtomicInt(&frames, 1);
         SDL_PumpEvents();
         SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(dev);
         SDL_GPUTexture *swap = NULL;
         const bool bad = SDL_GetAtomicInt(&failures) != 0;
         if (cb && SDL_WaitAndAcquireGPUSwapchainTexture(cb, win, &swap, NULL, NULL) && swap) {
-            clear(cb, swap, bad ? 0.8f : round ? 0.0f : 0.4f, bad ? 0.0f : round ? 0.7f : 0.4f, bad || round ? 0.0f : 0.4f);
+            const bool all = SDL_GetAtomicInt(&stage) == 5;
+            clear(cb, swap, bad ? 0.8f : round || all ? 0.0f : 0.4f, bad ? 0.0f : round ? 0.7f : all ? 0.0f : 0.4f,
+                  bad || round ? 0.0f : all ? 0.7f : 0.4f);
         }
         if (cb) {
             SDL_SubmitGPUCommandBuffer(cb);
@@ -308,8 +432,12 @@ int main(int argc, char **argv)
     note("exiting after round %d", round);
     SDL_SetAtomicInt(&stop, 1);
     for (int i = 0; i < 3; i++) {
-        SDL_WaitThread(threads[i], NULL);
+        if (threads[i]) {
+            SDL_WaitThread(threads[i], NULL);
+        }
     }
+    OSJoinThread(&watch_thread, NULL);
+    close(trace_fd);
     report("end");
     ProcUIShutdown();
     for (int i = 0; i < 3; i++) {
