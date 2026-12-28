@@ -3,8 +3,8 @@ project(gpu_suite C)
 
 # SDL3 de wut-port con el backend GX2 incluido (tools/build-sdl.sh, external/SDL/src/gpu/gx2).
 set(ROOT ${CMAKE_CURRENT_LIST_DIR}/../..)
-set(SDL_SRC ${ROOT}/external/SDL)
-set(SDL_BLD ${ROOT}/workspace/sdl_build)
+set(SDL_SRC ${ROOT}/external/SDL CACHE PATH "SDL source tree")
+set(SDL_BLD ${ROOT}/workspace/sdl_build CACHE PATH "SDL build tree")
 
 add_executable(gpu_suite
   src/main.c src/suite.c src/scenes.c)

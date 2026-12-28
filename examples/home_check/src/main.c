@@ -1,0 +1,401 @@
+/* GPU work issued without the foreground. The application runs ProcUI itself and goes on working while the HOME menu is open.
+ *
+ * Round 1: the screen is GRAY. Open HOME, wait three seconds, go back. The screen turns GREEN (all passed) or RED.
+ * Round 2: open HOME again, wait three seconds, close the application from the HOME menu (work is still queued then).
+ * Results go to sd:/home_check.txt. */
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+#include <coreinit/foreground.h>
+#include <proc_ui/procui.h>
+#include <stdio.h>
+
+#include "col_gsh.h"
+
+typedef struct
+{
+    float x, y, z, r, g, b, a;
+} Vtx;
+
+static SDL_GPUDevice *dev;
+static int failures;
+
+static void note(const char *fmt, ...)
+{
+    FILE *f = fopen("fs:/vol/external01/home_check.txt", "a");
+    if (f) {
+        va_list ap;
+        va_start(ap, fmt);
+        fprintf(f, "%llu ms: ", (unsigned long long)SDL_GetTicks());
+        vfprintf(f, fmt, ap);
+        fputc('\n', f);
+        va_end(ap);
+        fclose(f);
+    }
+}
+
+static void check(bool ok, const char *what)
+{
+    note("%s %s", ok ? "PASS" : "FAIL", what);
+    failures += !ok;
+}
+
+static void SDLCALL to_file(void *u, int category, SDL_LogPriority priority, const char *msg)
+{
+    (void)u;
+    (void)category;
+    if (priority >= SDL_LOG_PRIORITY_WARN) {
+        note("log: %s", msg);
+    }
+}
+
+static void save_callback(void)
+{
+    OSSavesDone_ReadyToRelease();
+}
+
+static SDL_GPUGraphicsPipeline *pipeline(SDL_GPUSampleCount samples, bool a2c)
+{
+    SDL_GPUShaderCreateInfo ci;
+    SDL_zero(ci);
+    ci.code = col_gsh;
+    ci.code_size = col_gsh_len;
+    ci.entrypoint = "main";
+    ci.format = SDL_GPU_SHADERFORMAT_PRIVATE;
+    ci.num_uniform_buffers = 1;
+    ci.stage = SDL_GPU_SHADERSTAGE_VERTEX;
+    SDL_GPUShader *vs = SDL_CreateGPUShader(dev, &ci);
+    ci.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
+    SDL_GPUShader *fs = SDL_CreateGPUShader(dev, &ci);
+    SDL_GPUVertexBufferDescription vb = {0, sizeof(Vtx), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0};
+    SDL_GPUVertexAttribute at[2] = {{0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, 0}, {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, 12}};
+    SDL_GPUColorTargetDescription cd;
+    SDL_zero(cd);
+    cd.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    SDL_GPUGraphicsPipelineCreateInfo pi;
+    SDL_zero(pi);
+    pi.vertex_shader = vs;
+    pi.fragment_shader = fs;
+    pi.vertex_input_state.vertex_buffer_descriptions = &vb;
+    pi.vertex_input_state.num_vertex_buffers = 1;
+    pi.vertex_input_state.vertex_attributes = at;
+    pi.vertex_input_state.num_vertex_attributes = 2;
+    pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    pi.multisample_state.sample_count = samples;
+    pi.multisample_state.enable_alpha_to_coverage = a2c;
+    pi.target_info.color_target_descriptions = &cd;
+    pi.target_info.num_color_targets = 1;
+    SDL_GPUGraphicsPipeline *p = SDL_CreateGPUGraphicsPipeline(dev, &pi);
+    SDL_ReleaseGPUShader(dev, vs);
+    SDL_ReleaseGPUShader(dev, fs);
+    return p;
+}
+
+static SDL_GPUTexture *texture(Uint32 size, Uint32 levels, SDL_GPUSampleCount samples, SDL_GPUTextureUsageFlags usage)
+{
+    SDL_GPUTextureCreateInfo ti;
+    SDL_zero(ti);
+    ti.type = SDL_GPU_TEXTURETYPE_2D;
+    ti.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    ti.usage = usage;
+    ti.width = ti.height = size;
+    ti.layer_count_or_depth = 1;
+    ti.num_levels = levels;
+    ti.sample_count = samples;
+    return SDL_CreateGPUTexture(dev, &ti);
+}
+
+static SDL_GPUTransferBuffer *transfer(SDL_GPUTransferBufferUsage usage, Uint32 size)
+{
+    SDL_GPUTransferBufferCreateInfo ci = {usage, size, 0};
+    return SDL_CreateGPUTransferBuffer(dev, &ci);
+}
+
+/* one triangle that covers the whole viewport */
+static SDL_GPUBuffer *triangle(SDL_GPUCopyPass *cp, float r, float g, float b, float a)
+{
+    const Vtx v[3] = {{-1, -1, 0.5f, r, g, b, a}, {3, -1, 0.5f, r, g, b, a}, {-1, 3, 0.5f, r, g, b, a}};
+    SDL_GPUBufferCreateInfo bi = {SDL_GPU_BUFFERUSAGE_VERTEX, sizeof(v), 0};
+    SDL_GPUBuffer *vb = SDL_CreateGPUBuffer(dev, &bi);
+    SDL_GPUTransferBuffer *tb = transfer(SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, sizeof(v));
+    SDL_memcpy(SDL_MapGPUTransferBuffer(dev, tb, false), v, sizeof(v));
+    SDL_UnmapGPUTransferBuffer(dev, tb);
+    SDL_GPUTransferBufferLocation from = {tb, 0};
+    SDL_GPUBufferRegion to = {vb, 0, sizeof(v)};
+    SDL_UploadToGPUBuffer(cp, &from, &to, false);
+    SDL_ReleaseGPUTransferBuffer(dev, tb);
+    return vb;
+}
+
+static void draw(SDL_GPUCommandBuffer *cb, SDL_GPURenderPass *rp, SDL_GPUGraphicsPipeline *p, SDL_GPUBuffer *vb)
+{
+    const float identity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    const float white[4] = {1, 1, 1, 1};
+    SDL_GPUBufferBinding bind = {vb, 0};
+    SDL_BindGPUGraphicsPipeline(rp, p);
+    SDL_BindGPUVertexBuffers(rp, 0, &bind, 1);
+    SDL_PushGPUVertexUniformData(cb, 0, identity, sizeof(identity));
+    SDL_PushGPUFragmentUniformData(cb, 0, white, sizeof(white));
+    SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0);
+}
+
+static SDL_GPURenderPass *begin(SDL_GPUCommandBuffer *cb, SDL_GPUTexture *t, SDL_GPULoadOp load, float r, float g, float b,
+                                SDL_GPUTexture *resolve)
+{
+    SDL_GPUColorTargetInfo ct;
+    SDL_zero(ct);
+    ct.texture = t;
+    ct.clear_color = (SDL_FColor){r, g, b, 1.0f};
+    ct.load_op = load;
+    ct.store_op = resolve ? SDL_GPU_STOREOP_RESOLVE : SDL_GPU_STOREOP_STORE;
+    ct.resolve_texture = resolve;
+    return SDL_BeginGPURenderPass(cb, &ct, 1, NULL);
+}
+
+static void queue_download(SDL_GPUCopyPass *cp, SDL_GPUTexture *t, Uint32 mip, Uint32 size, SDL_GPUTransferBuffer *tb, Uint32 offset)
+{
+    SDL_GPUTextureRegion from = {t, mip, 0, 0, 0, 0, size, size, 1};
+    SDL_GPUTextureTransferInfo to = {tb, offset, size, size};
+    SDL_DownloadFromGPUTexture(cp, &from, &to);
+}
+
+static bool pixel(SDL_GPUTransferBuffer *tb, Uint32 offset, Uint32 width, Uint32 x, Uint32 y, int r, int g, int b, const char *what)
+{
+    const Uint8 *p = (const Uint8 *)SDL_MapGPUTransferBuffer(dev, tb, false) + offset + ((size_t)y * width + x) * 4;
+    const bool ok = SDL_abs(p[0] - r) <= 2 && SDL_abs(p[1] - g) <= 2 && SDL_abs(p[2] - b) <= 2;
+    if (!ok) {
+        note("%s: got %u,%u,%u expected %d,%d,%d", what, p[0], p[1], p[2], r, g, b);
+    }
+    SDL_UnmapGPUTransferBuffer(dev, tb);
+    check(ok, what);
+    return ok;
+}
+
+/* ---------- alpha to coverage, in the foreground ---------- */
+
+static void a2c_check(void)
+{
+    SDL_GPUTexture *ms = texture(64, 1, SDL_GPU_SAMPLECOUNT_4, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
+    SDL_GPUTexture *out = texture(64, 1, SDL_GPU_SAMPLECOUNT_1, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    SDL_GPUTransferBuffer *down = transfer(SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, 64 * 64 * 4 * 2);
+    SDL_GPUGraphicsPipeline *with = pipeline(SDL_GPU_SAMPLECOUNT_4, true), *without = pipeline(SDL_GPU_SAMPLECOUNT_4, false);
+    SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(dev);
+    SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cb);
+    SDL_GPUBuffer *vb = triangle(cp, 1.0f, 1.0f, 1.0f, 0.5f);
+    SDL_EndGPUCopyPass(cp);
+    for (int i = 0; i < 2; i++) {
+        SDL_GPURenderPass *rp = begin(cb, ms, SDL_GPU_LOADOP_CLEAR, 0, 0, 0, out);
+        draw(cb, rp, i == 0 ? with : without, vb);
+        SDL_EndGPURenderPass(rp);
+        cp = SDL_BeginGPUCopyPass(cb);
+        queue_download(cp, out, 0, 64, down, i * 64 * 64 * 4);
+        SDL_EndGPUCopyPass(cp);
+    }
+    SDL_SubmitGPUCommandBuffer(cb);
+    SDL_WaitForGPUIdle(dev);
+    pixel(down, 0, 64, 32, 32, 128, 128, 128, "alpha to coverage: half the samples at alpha 0.5");
+    pixel(down, 64 * 64 * 4, 64, 32, 32, 255, 255, 255, "alpha to coverage: off again in the next pipeline");
+    SDL_ReleaseGPUTexture(dev, ms);
+    SDL_ReleaseGPUTexture(dev, out);
+    SDL_ReleaseGPUTransferBuffer(dev, down);
+    SDL_ReleaseGPUBuffer(dev, vb);
+    SDL_ReleaseGPUGraphicsPipeline(dev, with);
+    SDL_ReleaseGPUGraphicsPipeline(dev, without);
+}
+
+/* ---------- the background work ---------- */
+
+#define P 200, 100, 50
+#define Q 10, 220, 30
+#define LEVEL0 (64 * 64 * 4)
+#define LEVEL1 (32 * 32 * 4)
+
+typedef struct
+{
+    SDL_GPUTexture *stays;     /* render target in MEM2, bound last before HOME: a dropped pass must not reach it */
+    SDL_GPUTexture *b;         /* copy destination, mipmapped */
+    SDL_GPUTexture *mem1;      /* render target created in the background */
+    SDL_GPUTransferBuffer *down, *again;
+    SDL_GPUGraphicsPipeline *pipe;
+    SDL_GPUBuffer *green, *red;
+    SDL_GPUCommandBuffer *open_cb;   /* holds a render pass begun in the background */
+    SDL_GPURenderPass *open_pass;
+    SDL_GPUFence *fence;
+} Work;
+
+static void background_work(Work *w)
+{
+    w->b = texture(64, 2, SDL_GPU_SAMPLECOUNT_1, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    SDL_GPUTexture *a = texture(64, 1, SDL_GPU_SAMPLECOUNT_1, SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    SDL_SetHint("SDL_GPU_GX2_RT_MEMORY", "auto");
+    w->mem1 = texture(64, 1, SDL_GPU_SAMPLECOUNT_1, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
+    w->down = transfer(SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, LEVEL0 + LEVEL1 + LEVEL0);
+    w->again = transfer(SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, LEVEL1 + LEVEL0 + LEVEL0);
+    w->pipe = pipeline(SDL_GPU_SAMPLECOUNT_1, false);
+    SDL_GPUTransferBuffer *up = transfer(SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, LEVEL0);
+    check(a && w->b && w->mem1 && w->down && w->again && w->pipe && up, "resources created in the background");
+
+    SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(dev);
+    SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cb);
+    w->green = triangle(cp, 0, 1, 0, 1);
+    w->red = triangle(cp, 1, 0, 0, 1);
+
+    /* full upload, then a partial one; the transfer buffer is overwritten after each call */
+    const Uint8 colors[2][4] = {{P, 255}, {Q, 255}};
+    const Uint32 sizes[2] = {64, 32};
+    for (int i = 0; i < 2; i++) {
+        Uint8 *texels = (Uint8 *)SDL_MapGPUTransferBuffer(dev, up, false);
+        for (Uint32 k = 0; k < sizes[i] * sizes[i]; k++) {
+            SDL_memcpy(texels + k * 4, colors[i], 4);
+        }
+        SDL_UnmapGPUTransferBuffer(dev, up);
+        SDL_GPUTextureTransferInfo from = {up, 0, sizes[i], sizes[i]};
+        SDL_GPUTextureRegion to = {a, 0, 0, 0, 0, 0, sizes[i], sizes[i], 1};
+        SDL_UploadToGPUTexture(cp, &from, &to, false);
+        SDL_memset(SDL_MapGPUTransferBuffer(dev, up, false), 0x55, LEVEL0);
+        SDL_UnmapGPUTransferBuffer(dev, up);
+    }
+
+    SDL_GPUTextureLocation src = {a, 0, 0, 0, 0, 0}, dst = {w->b, 0, 0, 0, 0, 0};
+    SDL_CopyGPUTextureToTexture(cp, &src, &dst, 64, 64, 1, false);
+    SDL_ReleaseGPUTexture(dev, a);   /* with the uploads and the copy still queued */
+    SDL_ReleaseGPUTransferBuffer(dev, up);
+    SDL_EndGPUCopyPass(cp);
+    SDL_GenerateMipmapsForGPUTexture(cb, w->b);
+    cp = SDL_BeginGPUCopyPass(cb);
+    queue_download(cp, w->b, 0, 64, w->down, 0);
+    queue_download(cp, w->b, 1, 32, w->down, LEVEL0);
+    SDL_EndGPUCopyPass(cp);
+    w->fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cb);
+
+    check(!SDL_QueryGPUFence(dev, w->fence), "fence of a queued download: not signaled");
+    check(!SDL_WaitForGPUFences(dev, true, &w->fence, 1), "fence of a queued download: waiting returns false");
+    check(!SDL_WaitForGPUIdle(dev), "SDL_WaitForGPUIdle with a queued download returns false");
+
+    w->open_cb = SDL_AcquireGPUCommandBuffer(dev);
+    w->open_pass = begin(w->open_cb, w->mem1, SDL_GPU_LOADOP_CLEAR, 0, 0, 0, NULL);
+    note("background work issued");
+}
+
+static void verify(Work *w)
+{
+    /* the pass begun in the background: nothing of it may be drawn anywhere */
+    draw(w->open_cb, w->open_pass, w->pipe, w->red);
+    SDL_EndGPURenderPass(w->open_pass);
+    SDL_SubmitGPUCommandBuffer(w->open_cb);
+
+    check(SDL_WaitForGPUFences(dev, true, &w->fence, 1), "fence signaled after returning");
+    SDL_ReleaseGPUFence(dev, w->fence);
+    pixel(w->down, 0, 64, 4, 4, Q, "partial upload, then copy");
+    pixel(w->down, 0, 64, 48, 48, P, "full upload, then copy");
+    pixel(w->down, LEVEL0, 32, 4, 4, Q, "mipmaps");
+    pixel(w->down, LEVEL0, 32, 24, 24, P, "mipmaps, rest of the level");
+
+    SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(dev);
+    SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cb);
+    queue_download(cp, w->b, 1, 32, w->again, 0);
+    queue_download(cp, w->stays, 0, 64, w->again, LEVEL1);
+    SDL_EndGPUCopyPass(cp);
+    /* shader, pipeline and buffer made in the background, into a MEM1 target made there too */
+    SDL_GPURenderPass *rp = begin(cb, w->mem1, SDL_GPU_LOADOP_CLEAR, 0, 0, 0, NULL);
+    draw(cb, rp, w->pipe, w->green);
+    SDL_EndGPURenderPass(rp);
+    cp = SDL_BeginGPUCopyPass(cb);
+    queue_download(cp, w->mem1, 0, 64, w->again, LEVEL1 + LEVEL0);
+    SDL_EndGPUCopyPass(cp);
+    SDL_SubmitGPUCommandBuffer(cb);
+    SDL_WaitForGPUIdle(dev);
+    pixel(w->again, 0, 32, 4, 4, Q, "dropped pass did not draw on the last replayed target");
+    pixel(w->again, LEVEL1, 64, 32, 32, 0, 0, 255, "dropped pass did not draw on the target bound before HOME");
+    pixel(w->again, LEVEL1 + LEVEL0, 64, 32, 32, 0, 255, 0, "pipeline, buffer and target created in the background");
+}
+
+int main(int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+    ProcUIInit(save_callback);
+    SDL_SetLogOutputFunction(to_file, NULL);
+    note("start");
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        note(SDL_GetError());
+        return 1;
+    }
+    dev = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_PRIVATE, true, NULL);
+    SDL_Window *win = SDL_CreateWindow("HOME check", 1280, 720, 0);
+    if (!dev || !win || !SDL_ClaimWindowForGPUDevice(dev, win)) {
+        note(SDL_GetError());
+        return 1;
+    }
+    a2c_check();
+
+    Work w;
+    SDL_zero(w);
+    SDL_SetHint("SDL_GPU_GX2_RT_MEMORY", "mem2");
+    w.stays = texture(64, 1, SDL_GPU_SAMPLECOUNT_1, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
+    int round = 0;
+    bool away = false;
+
+    for (;;) {
+        const ProcUIStatus status = ProcUIProcessMessages(FALSE);
+        if (status == PROCUI_STATUS_EXITING) {
+            break;
+        }
+        if (status == PROCUI_STATUS_RELEASE_FOREGROUND) {
+            ProcUIDrawDoneRelease();
+            continue;
+        }
+        if (status == PROCUI_STATUS_IN_BACKGROUND) {
+            if (!away) {
+                away = true;
+                round++;
+                note("--- in the background, round %d", round);
+                if (round <= 2) {
+                    background_work(&w);
+                }
+            }
+            SDL_Delay(16);
+            continue;
+        }
+        if (away) {
+            away = false;
+            note("--- foreground again");
+            if (round == 1) {
+                verify(&w);
+                note("round 1: %d failures", failures);
+                /* round 2 only checks that closing with all of this queued works */
+                SDL_ReleaseGPUTexture(dev, w.b);
+                SDL_ReleaseGPUTexture(dev, w.mem1);
+                SDL_ReleaseGPUTransferBuffer(dev, w.down);
+                SDL_ReleaseGPUTransferBuffer(dev, w.again);
+                SDL_ReleaseGPUBuffer(dev, w.green);
+                SDL_ReleaseGPUBuffer(dev, w.red);
+                SDL_ReleaseGPUGraphicsPipeline(dev, w.pipe);
+                SDL_SetHint("SDL_GPU_GX2_RT_MEMORY", "mem2");
+            }
+        }
+        SDL_PumpEvents();
+        SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(dev);
+        SDL_GPUTexture *swap = NULL;
+        if (cb && SDL_WaitAndAcquireGPUSwapchainTexture(cb, win, &swap, NULL, NULL) && swap) {
+            const float g = round == 0 ? 0.4f : failures ? 0.0f : 0.7f;
+            const float r = round == 0 ? 0.4f : failures ? 0.8f : 0.0f;
+            SDL_EndGPURenderPass(begin(cb, swap, SDL_GPU_LOADOP_CLEAR, r, g, round == 0 ? 0.4f : 0.0f, NULL));
+        }
+        if (cb) {
+            SDL_EndGPURenderPass(begin(cb, w.stays, SDL_GPU_LOADOP_CLEAR, 0, 0, 1, NULL));
+            SDL_SubmitGPUCommandBuffer(cb);
+        }
+    }
+
+    note("exiting (round %d)", round);
+    ProcUIShutdown();
+    if (w.fence && round == 2) {
+        SDL_ReleaseGPUFence(dev, w.fence);
+    }
+    SDL_ReleaseGPUTexture(dev, w.stays);
+    SDL_DestroyGPUDevice(dev);
+    note("device destroyed");
+    SDL_Quit();
+    note("done, %d failures", failures);
+    return 0;
+}
