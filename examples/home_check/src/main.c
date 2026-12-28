@@ -80,6 +80,7 @@ static SDL_GPUGraphicsPipeline *pipeline(SDL_GPUSampleCount samples, bool a2c)
     pi.vertex_input_state.vertex_attributes = at;
     pi.vertex_input_state.num_vertex_attributes = 2;
     pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    pi.rasterizer_state.enable_depth_clip = true;
     pi.multisample_state.sample_count = samples;
     pi.multisample_state.enable_alpha_to_coverage = a2c;
     pi.target_info.color_target_descriptions = &cd;
