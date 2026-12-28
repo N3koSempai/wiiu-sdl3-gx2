@@ -1,4 +1,5 @@
-/* GPU work issued without the foreground. The application runs ProcUI itself and goes on working while the HOME menu is open.
+/* GPU work issued without the foreground. The application runs ProcUI itself; while the HOME menu is open only threads on
+ * core 2 run, so a worker thread there does the work (the main thread is suspended meanwhile).
  *
  * Round 1: the screen is GRAY. Open HOME, wait three seconds, go back. The screen turns GREEN (all passed) or RED.
  * Round 2: open HOME again, wait three seconds, close the application from the HOME menu (work is still queued then).
@@ -6,6 +7,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <coreinit/foreground.h>
+#include <coreinit/thread.h>
 #include <proc_ui/procui.h>
 #include <stdio.h>
 
@@ -310,6 +312,39 @@ static void verify(Work *w)
     pixel(w->again, LEVEL1 + LEVEL0, 64, 32, 32, 0, 255, 0, "pipeline, buffer and target created in the background");
 }
 
+/* ---------- the worker on core 2 ---------- */
+
+static Work w;
+static SDL_AtomicInt released, finished, stop;
+
+static uint32_t release_callback(void *context)
+{
+    (void)context;
+    SDL_AddAtomicInt(&released, 1);
+    return 0;
+}
+
+static int SDLCALL worker(void *u)
+{
+    (void)u;
+    OSSetThreadAffinity(OSGetCurrentThread(), OS_THREAD_ATTRIB_AFFINITY_CPU2);
+    int seen = 0;
+    while (!SDL_GetAtomicInt(&stop)) {
+        const int n = SDL_GetAtomicInt(&released);
+        if (n != seen) {
+            seen = n;
+            SDL_Delay(1000);   /* the release callbacks have run and the main thread is suspended */
+            if (n <= 2) {
+                note("--- in the background, round %d", n);
+                background_work(&w);
+                SDL_SetAtomicInt(&finished, n);
+            }
+        }
+        SDL_Delay(20);
+    }
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     (void)argc;
@@ -329,50 +364,56 @@ int main(int argc, char **argv)
     }
     a2c_check();
 
-    Work w;
-    SDL_zero(w);
+    ProcUIRegisterCallback(PROCUI_CALLBACK_RELEASE, release_callback, NULL, 200);
+    SDL_Thread *thread = SDL_CreateThread(worker, "background", NULL);
     SDL_SetHint("SDL_GPU_GX2_RT_MEMORY", "mem2");
     w.stays = texture(64, 1, SDL_GPU_SAMPLECOUNT_1, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
     int round = 0;
     bool away = false;
+    Uint32 frames = 0;
 
     for (;;) {
-        const ProcUIStatus status = ProcUIProcessMessages(FALSE);
+        const ProcUIStatus status = ProcUIProcessMessages(TRUE);
         if (status == PROCUI_STATUS_EXITING) {
             break;
         }
         if (status == PROCUI_STATUS_RELEASE_FOREGROUND) {
-            ProcUIDrawDoneRelease();
-            continue;
-        }
-        if (status == PROCUI_STATUS_IN_BACKGROUND) {
             if (!away) {
                 away = true;
                 round++;
-                note("--- in the background, round %d", round);
-                if (round <= 2) {
-                    background_work(&w);
-                }
+                note("HOME, round %d", round);
             }
-            SDL_Delay(16);
+            ProcUIDrawDoneRelease();
+            continue;
+        }
+        if (status != PROCUI_STATUS_IN_FOREGROUND) {
             continue;
         }
         if (away) {
             away = false;
             note("--- foreground again");
             if (round == 1) {
-                verify(&w);
+                if (SDL_GetAtomicInt(&finished) == 1) {
+                    verify(&w);
+                } else {
+                    check(false, "the worker finished its work in the background");
+                }
                 note("round 1: %d failures", failures);
                 /* round 2 only checks that closing with all of this queued works */
-                SDL_ReleaseGPUTexture(dev, w.b);
-                SDL_ReleaseGPUTexture(dev, w.mem1);
-                SDL_ReleaseGPUTransferBuffer(dev, w.down);
-                SDL_ReleaseGPUTransferBuffer(dev, w.again);
-                SDL_ReleaseGPUBuffer(dev, w.green);
-                SDL_ReleaseGPUBuffer(dev, w.red);
-                SDL_ReleaseGPUGraphicsPipeline(dev, w.pipe);
+                if (SDL_GetAtomicInt(&finished) == 1) {
+                    SDL_ReleaseGPUTexture(dev, w.b);
+                    SDL_ReleaseGPUTexture(dev, w.mem1);
+                    SDL_ReleaseGPUTransferBuffer(dev, w.down);
+                    SDL_ReleaseGPUTransferBuffer(dev, w.again);
+                    SDL_ReleaseGPUBuffer(dev, w.green);
+                    SDL_ReleaseGPUBuffer(dev, w.red);
+                    SDL_ReleaseGPUGraphicsPipeline(dev, w.pipe);
+                }
                 SDL_SetHint("SDL_GPU_GX2_RT_MEMORY", "mem2");
             }
+        }
+        if (frames++ == 0) {
+            note("first frame");
         }
         SDL_PumpEvents();
         SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(dev);
@@ -388,7 +429,9 @@ int main(int argc, char **argv)
         }
     }
 
-    note("exiting (round %d)", round);
+    note("exiting (round %d, worker finished round %d)", round, SDL_GetAtomicInt(&finished));
+    SDL_SetAtomicInt(&stop, 1);
+    SDL_WaitThread(thread, NULL);
     ProcUIShutdown();
     if (w.fence && round == 2) {
         SDL_ReleaseGPUFence(dev, w.fence);
