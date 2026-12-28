@@ -233,6 +233,7 @@ typedef struct
     SDL_GPUCommandBuffer *open_cb;   /* holds a render pass begun in the background */
     SDL_GPURenderPass *open_pass;
     SDL_GPUFence *fence;
+    SDL_GPUTransferBuffer *dep;   /* what was made from the queued download */
 } Work;
 
 static void background_work(Work *w)
@@ -277,6 +278,51 @@ static void background_work(Work *w)
     cp = SDL_BeginGPUCopyPass(cb);
     queue_download(cp, w->b, 0, 64, w->down, 0);
     queue_download(cp, w->b, 1, 32, w->down, LEVEL0);
+
+    /* the destination of that download as the source of uploads, and the buffer work behind it */
+    SDL_GPUTexture *d = texture(64, 1, SDL_GPU_SAMPLECOUNT_1, SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    w->dep = transfer(SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, LEVEL0 * 3);
+    SDL_GPUBufferCreateInfo bi;
+    SDL_zero(bi);
+    bi.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
+    bi.size = LEVEL0;
+    SDL_GPUBuffer *first = SDL_CreateGPUBuffer(dev, &bi), *second = SDL_CreateGPUBuffer(dev, &bi);
+    SDL_GPUBuffer *third = SDL_CreateGPUBuffer(dev, &bi);
+    SDL_GPUTransferBuffer *plain = transfer(SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, LEVEL0);
+
+    SDL_GPUTextureTransferInfo from_down = {w->down, 0, 64, 64};
+    SDL_GPUTextureRegion to_d = {d, 0, 0, 0, 0, 0, 64, 64, 1};
+    SDL_UploadToGPUTexture(cp, &from_down, &to_d, false);
+    queue_download(cp, d, 0, 64, w->dep, 0);
+
+    SDL_GPUTransferBufferLocation bsrc = {w->down, 0};
+    SDL_GPUBufferRegion bdst = {first, 0, LEVEL0};
+    SDL_UploadToGPUBuffer(cp, &bsrc, &bdst, false);
+    SDL_GPUBufferLocation c1 = {first, 0}, c2 = {second, 0};
+    SDL_CopyGPUBufferToBuffer(cp, &c1, &c2, LEVEL0, false);
+    SDL_GPUBufferRegion out2 = {second, 0, LEVEL0};
+    SDL_GPUTransferBufferLocation at2 = {w->dep, LEVEL0};
+    SDL_DownloadFromGPUBuffer(cp, &out2, &at2);
+
+    Uint8 *bytes = (Uint8 *)SDL_MapGPUTransferBuffer(dev, plain, false);
+    for (Uint32 k = 0; k < 64 * 64; k++) {
+        const Uint8 q[4] = {Q, 255};
+        SDL_memcpy(bytes + k * 4, q, 4);
+    }
+    SDL_UnmapGPUTransferBuffer(dev, plain);
+    SDL_GPUTransferBufferLocation psrc = {plain, 0};
+    SDL_GPUBufferRegion pdst = {third, 0, LEVEL0};
+    SDL_UploadToGPUBuffer(cp, &psrc, &pdst, false);
+    SDL_memset(SDL_MapGPUTransferBuffer(dev, plain, false), 0x55, LEVEL0);
+    SDL_UnmapGPUTransferBuffer(dev, plain);
+    SDL_GPUTransferBufferLocation at3 = {w->dep, LEVEL0 * 2};
+    SDL_DownloadFromGPUBuffer(cp, &pdst, &at3);
+
+    SDL_ReleaseGPUTexture(dev, d);        /* all of them with work still queued */
+    SDL_ReleaseGPUBuffer(dev, first);
+    SDL_ReleaseGPUBuffer(dev, second);
+    SDL_ReleaseGPUBuffer(dev, third);
+    SDL_ReleaseGPUTransferBuffer(dev, plain);
     SDL_EndGPUCopyPass(cp);
     w->fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cb);
 
@@ -302,6 +348,11 @@ static __attribute__((unused)) void verify(Work *w)
     pixel(w->down, 0, 64, 48, 48, P, "full upload, then copy");
     pixel(w->down, LEVEL0, 32, 4, 4, Q, "mipmaps");
     pixel(w->down, LEVEL0, 32, 24, 24, P, "mipmaps, rest of the level");
+    pixel(w->dep, 0, 64, 4, 4, Q, "upload from a queued download");
+    pixel(w->dep, 0, 64, 48, 48, P, "upload from a queued download, rest");
+    pixel(w->dep, LEVEL0, 64, 4, 4, Q, "buffer upload from a queued download, copy, download");
+    pixel(w->dep, LEVEL0, 64, 48, 48, P, "buffer upload from a queued download, copy, download, rest");
+    pixel(w->dep, LEVEL0 * 2, 64, 48, 48, Q, "buffer upload behind a download keeps what it was given");
 
     SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(dev);
     SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cb);
