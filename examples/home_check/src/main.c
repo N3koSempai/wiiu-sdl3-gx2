@@ -10,11 +10,14 @@
 #include <coreinit/thread.h>
 #include <proc_ui/procui.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #include "col_gsh.h"
 
 /* home_probe: the same checks, plus a heartbeat that shows when the application gets CPU without the foreground */
-#ifdef HOME_PROBE
+#if defined(HOME_FAIL)
+#define LOG_FILE "fs:/vol/external01/home_fail.txt"
+#elif defined(HOME_PROBE)
 #define LOG_FILE "fs:/vol/external01/home_probe.txt"
 #else
 #define LOG_FILE "fs:/vol/external01/home_check.txt"
@@ -286,7 +289,7 @@ static void background_work(Work *w)
     note("background work issued");
 }
 
-static void verify(Work *w)
+static __attribute__((unused)) void verify(Work *w)
 {
     /* the pass begun in the background: nothing of it may be drawn anywhere */
     draw(w->open_cb, w->open_pass, w->pipe, w->red);
@@ -318,6 +321,52 @@ static void verify(Work *w)
     pixel(w->again, LEVEL1, 64, 32, 32, 0, 0, 255, "dropped pass did not draw on the target bound before HOME");
     pixel(w->again, LEVEL1 + LEVEL0, 64, 32, 32, 0, 255, 0, "pipeline, buffer and target created in the background");
 }
+
+#ifdef HOME_FAIL
+/* Takes all of MEM2 after the download is queued, so that it cannot run on the way back. */
+static void *hog[8192];
+static int hogs;
+
+static void eat_memory(void)
+{
+    /* down to chunks smaller than the surface the download needs (16 KiB) */
+    const size_t sizes[3] = {1 << 20, 64 << 10, 8 << 10};
+    note("taking all the memory");
+    for (int i = 0; i < 3; i++) {
+        while (hogs < 8192 && (hog[hogs] = malloc(sizes[i])) != NULL) {
+            hogs++;
+        }
+    }
+}
+
+static void verify_failure(Work *w)
+{
+    const bool waited = SDL_WaitForGPUFences(dev, true, &w->fence, 1);
+    char error[128];
+    SDL_strlcpy(error, waited ? "true" : SDL_GetError(), sizeof(error));
+    const int taken = hogs;
+    while (hogs) {
+        free(hog[--hogs]);
+    }
+    note("wait: %s (%d blocks had been taken)", error, taken);
+    draw(w->open_cb, w->open_pass, w->pipe, w->red);
+    SDL_EndGPURenderPass(w->open_pass);
+    SDL_SubmitGPUCommandBuffer(w->open_cb);
+    check(!waited, "failed download: waiting on its fence returns false");
+    check(SDL_QueryGPUFence(dev, w->fence), "failed download: the fence does not stay pending for ever");
+    check(!SDL_WaitForGPUIdle(dev), "failed download: SDL_WaitForGPUIdle returns false once");
+    check(SDL_WaitForGPUIdle(dev), "and true after that");
+
+    SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(dev);
+    SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cb);
+    queue_download(cp, w->b, 0, 64, w->down, 0);
+    SDL_EndGPUCopyPass(cp);
+    SDL_GPUFence *next = SDL_SubmitGPUCommandBufferAndAcquireFence(cb);
+    check(SDL_WaitForGPUFences(dev, true, &next, 1), "the next download is fine");
+    SDL_ReleaseGPUFence(dev, next);
+    SDL_ReleaseGPUFence(dev, w->fence);
+}
+#endif
 
 /* ---------- the worker on core 2 ---------- */
 
@@ -369,6 +418,11 @@ static int probe(int argc, void *argv)
                 done = true;
                 note("--- work starts, round %d", n);
                 background_work(&w);
+#ifdef HOME_FAIL
+                if (n == 1) {
+                    eat_memory();
+                }
+#endif
                 SDL_SetAtomicInt(&finished, n);
             }
         }
@@ -459,7 +513,11 @@ int main(int argc, char **argv)
             note("--- foreground again");
             if (round == 1) {
                 if (SDL_GetAtomicInt(&finished) == 1) {
+#ifdef HOME_FAIL
+                    verify_failure(&w);
+#else
                     verify(&w);
+#endif
                 } else {
                     check(false, "the worker finished its work in the background");
                 }

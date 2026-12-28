@@ -24,3 +24,13 @@ target_compile_options(home_probe PRIVATE -Wall)
 target_link_libraries(home_probe PRIVATE ${SDL_BLD}/libSDL3.a wut)
 wut_create_rpx(home_probe)
 wut_create_wuhb(home_probe NAME "HOME probe")
+
+# A queued download that cannot run because there is no memory left.
+add_executable(home_fail src/main.c)
+target_include_directories(home_fail PRIVATE
+  ${SDL_BLD}/include-config-release/build_config ${SDL_BLD}/include-revision ${SDL_SRC}/include ${CMAKE_CURRENT_LIST_DIR}/../msaa_check/src)
+target_compile_definitions(home_fail PRIVATE SDL_STATIC_LIB USING_GENERATED_CONFIG_H HOME_PROBE HOME_FAIL)
+target_compile_options(home_fail PRIVATE -Wall)
+target_link_libraries(home_fail PRIVATE ${SDL_BLD}/libSDL3.a wut)
+wut_create_rpx(home_fail)
+wut_create_wuhb(home_fail NAME "HOME download failure")
