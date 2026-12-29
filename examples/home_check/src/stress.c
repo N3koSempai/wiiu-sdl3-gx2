@@ -29,7 +29,9 @@
 #define BYTES  (SIZE * SIZE * 4)
 #define BIG_W  1280
 #define BIG_H  720
+#ifndef STAGE_MS
 #define STAGE_MS 7000
+#endif
 #define LAST_STAGE 9
 #define WORKERS 4
 #define ANY 3   /* the worker without a core, as every thread of SDL_CreateThread() */
@@ -108,10 +110,19 @@ static void save_callback(void)
     OSSavesDone_ReadyToRelease();
 }
 
+/* Before the callback of SDL: when the console gives the foreground back. */
+static uint32_t acquire_begins(void *context)
+{
+    (void)context;
+    gx2d_diag("acquire begins");
+    return 0;
+}
+
 static uint32_t release_callback(void *context)
 {
     (void)context;
     SDL_SetAtomicInt(&away, 1);
+    gx2d_diag("release done");
     return 0;
 }
 
@@ -119,6 +130,7 @@ static uint32_t acquire_callback(void *context)
 {
     (void)context;
     SDL_SetAtomicInt(&away, 0);
+    gx2d_diag("acquire done");
     return 0;
 }
 
@@ -408,6 +420,12 @@ static int watch(int argc, void *argv)
         if (SDL_GetAtomicInt(&crashed) >= 1000) {
             write_crash();
         }
+        static Uint64 last_watch;
+        const Uint64 woke = SDL_GetTicks();
+        if (last_watch && woke - last_watch > 600) {
+            gx2d_diag("the watchdog did not run for %u ms", (unsigned)(woke - last_watch));
+        }
+        last_watch = woke;
         static int written;
         while (written < MESSAGES && messages[written][0]) {
             trace("%s", messages[written++]);
@@ -434,6 +452,9 @@ static int watch(int argc, void *argv)
         /* on the card before the console is switched off; opening allocates, so it goes after everything is written */
         close(trace_fd);
         trace_fd = open(TRACE_FILE, O_WRONLY | O_CREAT | O_APPEND, 0666);
+        if (SDL_GetTicks() - woke > 600) {
+            gx2d_diag("writing the trace took %u ms", (unsigned)(SDL_GetTicks() - woke));
+        }
     }
     return 0;
 }
@@ -455,6 +476,7 @@ int main(int argc, char **argv)
         note(SDL_GetError());
         return 1;
     }
+    ProcUIRegisterCallback(PROCUI_CALLBACK_ACQUIRE, acquire_begins, NULL, 0);
     ProcUIRegisterCallback(PROCUI_CALLBACK_RELEASE, release_callback, NULL, 200);
     ProcUIRegisterCallback(PROCUI_CALLBACK_ACQUIRE, acquire_callback, NULL, 200);
 
@@ -510,6 +532,7 @@ int main(int argc, char **argv)
                 released = true;
                 round++;
             }
+            gx2d_diag("telling the console it can take the foreground");
             ProcUIDrawDoneRelease();
             continue;
         }
@@ -547,6 +570,18 @@ int main(int argc, char **argv)
                 SDL_SetAtomicInt(&use_big, 1);
             }
         }
+#ifdef FAKE_HOME   /* for the emulator, with the instrumented driver: 3 seconds without the GPU, every 6 seconds */
+        extern void gx2d_diag_foreground(bool on);
+        static Uint64 fake;
+        if (SDL_GetAtomicInt(&stage) == LAST_STAGE && SDL_GetTicks() > fake) {
+            if (fake) {
+                gx2d_diag_foreground(false);
+                SDL_Delay(3000);
+                gx2d_diag_foreground(true);
+            }
+            fake = SDL_GetTicks() + 6000;
+        }
+#endif
         const int ms = (int)(SDL_GetTicks() - frame);
         frame = SDL_GetTicks();
         if (ms > SDL_GetAtomicInt(&slowest)) {
