@@ -1,17 +1,18 @@
-/* GPU calls from three threads, one per core, that never stop while the HOME menu is opened and closed. Each thread uploads a
+/* GPU calls from four threads, one fixed to each core and one that the system moves between them, that never stop while the HOME menu is opened and closed. Each thread uploads a
  * new value to its texture, now and then downloads it in the same command buffer, and checks that it gets that value back:
  * a call that is lost, runs out of order or reaches GX2 at the wrong time shows up as a wrong value, a fence that never
  * signals or a hang. The core 2 thread also updates a 1280x720 texture, like a video: without merging, a few seconds in the
  * HOME menu would take all the memory.
  *
- * Everything starts little by little, a stage every 8 seconds: the core 1 thread only uploads, then it also downloads, creates
- * textures, uploads to them; then the core 0 thread, the core 2 one and its big texture. The screen is GRAY until everything
- * runs (64 seconds, failures or not), then BLUE until the first return from HOME, then GREEN (no failures) or RED. Open HOME and go back five times, some of them quickly and one
+ * Everything starts little by little, a stage every 7 seconds: the thread without a core only uploads, then it also downloads,
+ * creates textures, uploads to them; then the core 1 thread, the core 0 one, the core 2 one and its big texture. The screen is GRAY until everything
+ * runs (63 seconds, failures or not), then BLUE until the first return from HOME, then GREEN (no failures) or RED. Open HOME and go back five times, some of them quickly and one
  * after ten seconds or more, then close the application from the HOME menu.
  * Results go to sd:/home_stress.txt. A watchdog writes sd:/home_stress_trace.txt: a line every second, and where every thread is
  * when the main one stops. A CPU exception goes to the same file and to the screen. */
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#include <coreinit/core.h>
 #include <coreinit/debug.h>
 #include <coreinit/exception.h>
 #include <coreinit/foreground.h>
@@ -28,8 +29,10 @@
 #define BYTES  (SIZE * SIZE * 4)
 #define BIG_W  1280
 #define BIG_H  720
-#define STAGE_MS 8000
-#define LAST_STAGE 8
+#define STAGE_MS 7000
+#define LAST_STAGE 9
+#define WORKERS 4
+#define ANY 3   /* the worker without a core, as every thread of SDL_CreateThread() */
 
 typedef struct
 {
@@ -45,7 +48,7 @@ typedef struct
 
 static SDL_GPUDevice *dev;
 static SDL_AtomicInt failures, away, stop, frames, slowest, stage, use_big;
-static Worker workers[3];
+static Worker workers[WORKERS];
 
 /* Messages of the threads, and of the instrumented build of the driver (which is not in the tree): the watchdog writes them. */
 #define MESSAGES 256
@@ -187,8 +190,6 @@ static int SDLCALL worker(void *u)
 {
     Worker *w = (Worker *)u;
     w->thread = OSGetCurrentThread();
-    OSSetThreadAffinity(w->thread, OS_THREAD_ATTRIB_AFFINITY_CPU0 << w->core);
-    SDL_Delay(1);
     while (!SDL_GetAtomicInt(&stop)) {
         collect(w);
         const bool big = w->big && SDL_GetAtomicInt(&use_big);
@@ -239,6 +240,12 @@ static int SDLCALL worker(void *u)
     return 0;
 }
 
+static int fixed_worker(int argc, void *argv)
+{
+    (void)argc;
+    return worker(argv);
+}
+
 static void clear(SDL_GPUCommandBuffer *cb, SDL_GPUTexture *t, float r, float g, float b)
 {
     SDL_GPUColorTargetInfo ct;
@@ -252,7 +259,7 @@ static void clear(SDL_GPUCommandBuffer *cb, SDL_GPUTexture *t, float r, float g,
 
 static void report(const char *when)
 {
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < WORKERS; i++) {
         Worker *w = &workers[i];
         note("%s: core %d: %d uploads (%d in the background), %d checked", when, w->core, SDL_GetAtomicInt(&w->uploads),
              SDL_GetAtomicInt(&w->away_uploads), SDL_GetAtomicInt(&w->checked));
@@ -328,10 +335,10 @@ static char crash_text[1024];
 static void describe_crash(void)
 {
     int n = SDL_snprintf(crash_text, sizeof(crash_text),
-                         "EXCEPTION %d core %u thread %p (main %p, core 0 %p, core 1 %p, core 2 %p, watchdog %p)\n"
+                         "EXCEPTION %d core %u thread %p (main %p, core 0 %p, core 1 %p, core 2 %p, any %p, watchdog %p)\n"
                          "stage %d pc %08x lr %08x ctr %08x msr %08x dar %08x dsisr %08x main() %08x\n", (int)crash_type,
                          (unsigned)crash.upir, (void *)crash_thread, (void *)main_thread, (void *)workers[0].thread,
-                         (void *)workers[1].thread, (void *)workers[2].thread, (void *)&watch_thread, SDL_GetAtomicInt(&stage),
+                         (void *)workers[1].thread, (void *)workers[2].thread, (void *)workers[ANY].thread, (void *)&watch_thread, SDL_GetAtomicInt(&stage),
                          (unsigned)crash.srr0, (unsigned)crash.lr, (unsigned)crash.ctr, (unsigned)crash.srr1, (unsigned)crash.dar,
                          (unsigned)crash.dsisr, (unsigned)(uintptr_t)&main);
     for (int i = 0; i < 32; i++) {
@@ -406,10 +413,12 @@ static int watch(int argc, void *argv)
             trace("%s", messages[written++]);
         }
         const int now = SDL_GetAtomicInt(&frames);
-        trace("%u ms: stage %d away %d frames %d slowest %d ms uploads %d %d %d checked %d %d %d, in %s | %s | %s", (unsigned)SDL_GetTicks(),
+        trace("%u ms: stage %d away %d frames %d slowest %d ms uploads %d %d %d %d checked %d %d %d %d, in %s | %s | %s", (unsigned)SDL_GetTicks(),
               SDL_GetAtomicInt(&stage), SDL_GetAtomicInt(&away), now, SDL_SetAtomicInt(&slowest, 0),
               SDL_GetAtomicInt(&workers[0].uploads), SDL_GetAtomicInt(&workers[1].uploads), SDL_GetAtomicInt(&workers[2].uploads),
+              SDL_GetAtomicInt(&workers[ANY].uploads),
               SDL_GetAtomicInt(&workers[0].checked), SDL_GetAtomicInt(&workers[1].checked), SDL_GetAtomicInt(&workers[2].checked),
+              SDL_GetAtomicInt(&workers[ANY].checked),
               gx2d_diag_op[0], gx2d_diag_op[1], gx2d_diag_op[2]);
         still = now == last && !SDL_GetAtomicInt(&away) ? still + 1 : 0;
         last = now;
@@ -420,6 +429,7 @@ static int watch(int argc, void *argv)
             trace_thread("core 0", workers[0].thread);
             trace_thread("core 1", workers[1].thread);
             trace_thread("core 2", workers[2].thread);
+            trace_thread("any core", workers[ANY].thread);
         }
         /* on the card before the console is switched off; opening allocates, so it goes after everything is written */
         close(trace_fd);
@@ -470,8 +480,12 @@ int main(int argc, char **argv)
     }
     OSResumeThread(&watch_thread);
 
-    SDL_Thread *threads[3] = {NULL, NULL, NULL};
-    for (int i = 0; i < 3; i++) {
+    SDL_Thread *any = NULL;
+    static OSThread fixed[3];
+    static uint8_t stacks[3][64 * 1024] __attribute__((aligned(16)));
+    bool running[3] = {false, false, false};
+    trace("main thread: core %u, affinity %x", (unsigned)OSGetCoreId(), (unsigned)OSGetThreadAffinity(main_thread));
+    for (int i = 0; i < WORKERS; i++) {
         Worker *w = &workers[i];
         w->core = i;
         w->tex = texture(SIZE, SIZE);
@@ -510,15 +524,26 @@ int main(int argc, char **argv)
             next += 5000;
             report("foreground");
         }
-        /* core 1 (uploads, downloads, new textures, uploads to them), core 0, core 2, the big texture */
+        /* any core (uploads, downloads, new textures, uploads to them), core 1, core 0, core 2, the big texture */
         const int due = (int)((SDL_GetTicks() - begin) / STAGE_MS);
         if (SDL_GetAtomicInt(&stage) < SDL_min(due, LAST_STAGE)) {
             const int n = SDL_AddAtomicInt(&stage, 1) + 1;
             note("stage %d", n);
-            if (n == 1 || n == 5 || n == 6) {
-                const int core = n == 1 ? 1 : n == 5 ? 0 : 2;
-                threads[core] = SDL_CreateThread(worker, "stress", &workers[core]);
-            } else if (n == 7) {
+            if (n == 1) {
+                any = SDL_CreateThread(worker, "stress", &workers[ANY]);
+            } else if (n >= 5 && n <= 7) {
+                /* the affinity goes in the creation: set later, by the thread itself, the console ignored it */
+                const int core = n == 5 ? 1 : n == 6 ? 0 : 2;
+                running[core] = OSCreateThread(&fixed[core], fixed_worker, 0, (char *)&workers[core], stacks[core] + sizeof(stacks[core]),
+                                               sizeof(stacks[core]), OSGetThreadPriority(main_thread),
+                                               OS_THREAD_ATTRIB_AFFINITY_CPU0 << core);
+                if (running[core]) {
+                    OSSetThreadRunQuantum(&fixed[core], 1000);
+                    OSResumeThread(&fixed[core]);
+                } else {
+                    fail("no thread", core, 0, 0);
+                }
+            } else if (n == 8) {
                 SDL_SetAtomicInt(&use_big, 1);
             }
         }
@@ -544,16 +569,18 @@ int main(int argc, char **argv)
 
     note("exiting after round %d", round);
     SDL_SetAtomicInt(&stop, 1);
-    for (int i = 0; i < 3; i++) {
-        if (threads[i]) {
-            SDL_WaitThread(threads[i], NULL);
+    for (int i = 0; i < WORKERS; i++) {
+        if (i == ANY) {
+            SDL_WaitThread(any, NULL);
+        } else if (running[i]) {
+            OSJoinThread(&fixed[i], NULL);
         }
     }
     OSJoinThread(&watch_thread, NULL);
     close(trace_fd);
     report("end");
     ProcUIShutdown();
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < WORKERS; i++) {
         if (workers[i].fence) {
             SDL_ReleaseGPUFence(dev, workers[i].fence);
         }
