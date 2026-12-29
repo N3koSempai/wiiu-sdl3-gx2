@@ -4,14 +4,16 @@
  * signals or a hang. The core 2 thread also updates a 1280x720 texture, like a video: without merging, a few seconds in the
  * HOME menu would take all the memory.
  *
- * The threads start one after another, 5 seconds apart: the screen is GRAY until all of them run (25 seconds), then BLUE until
- * the first return from HOME, then GREEN (no failures) or RED. Open HOME and go back five times, some of them quickly and one
+ * Everything starts little by little, a stage every 8 seconds: the core 1 thread only uploads, then it also downloads, creates
+ * textures, uploads to them; then the core 0 thread, the core 2 one and its big texture. The screen is GRAY until everything
+ * runs (64 seconds), then BLUE until the first return from HOME, then GREEN (no failures) or RED. Open HOME and go back five times, some of them quickly and one
  * after ten seconds or more, then close the application from the HOME menu.
  * Results go to sd:/home_stress.txt. A watchdog writes sd:/home_stress_trace.txt: a line every second, and where every thread is
- * when the main one stops. */
+ * when the main one stops. A CPU exception goes to the same file and to the screen. */
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <coreinit/debug.h>
+#include <coreinit/exception.h>
 #include <coreinit/foreground.h>
 #include <coreinit/mutex.h>
 #include <coreinit/thread.h>
@@ -26,6 +28,8 @@
 #define BYTES  (SIZE * SIZE * 4)
 #define BIG_W  1280
 #define BIG_H  720
+#define STAGE_MS 8000
+#define LAST_STAGE 8
 
 typedef struct
 {
@@ -178,7 +182,8 @@ static int SDLCALL worker(void *u)
         if (big) {
             upload(cp, w->big_up, w->big, BIG_W, BIG_H, value);
         }
-        const bool check = !w->fence && w->value % 4 == 0;
+        const int now = SDL_GetAtomicInt(&stage);
+        const bool check = now >= 2 && !w->fence && w->value % 4 == 0;
         if (check) {
             download(cp, w->tex, SIZE, SIZE, w->down);
             if (big) {
@@ -186,11 +191,13 @@ static int SDLCALL worker(void *u)
             }
         }
         /* a texture that is released with its work queued */
-        SDL_GPUTexture *t = texture(SIZE, SIZE);
+        SDL_GPUTexture *t = now >= 3 ? texture(SIZE, SIZE) : NULL;
         if (t) {
-            upload(cp, w->up, t, SIZE, SIZE, value);
+            if (now >= 4) {
+                upload(cp, w->up, t, SIZE, SIZE, value);
+            }
             SDL_ReleaseGPUTexture(dev, t);
-        } else {
+        } else if (now >= 3) {
             fail("no texture", w->core, 0, 0);
         }
         SDL_EndGPUCopyPass(cp);
@@ -289,6 +296,78 @@ static void trace_thread(const char *name, OSThread *t)
 
 int main(int argc, char **argv);
 
+/* The first CPU exception. Its handler cannot write files: it leaves the thread asleep and the watchdog writes it down. */
+static OSContext crash;
+static OSThread *crash_thread;
+static OSExceptionType crash_type;
+static SDL_AtomicInt crashed;
+static char crash_text[1024];
+
+static void describe_crash(void)
+{
+    int n = SDL_snprintf(crash_text, sizeof(crash_text),
+                         "EXCEPTION %d core %u thread %p (main %p, core 0 %p, core 1 %p, core 2 %p, watchdog %p)\n"
+                         "stage %d pc %08x lr %08x ctr %08x msr %08x dar %08x dsisr %08x main() %08x\n", (int)crash_type,
+                         (unsigned)crash.upir, (void *)crash_thread, (void *)main_thread, (void *)workers[0].thread,
+                         (void *)workers[1].thread, (void *)workers[2].thread, (void *)&watch_thread, SDL_GetAtomicInt(&stage),
+                         (unsigned)crash.srr0, (unsigned)crash.lr, (unsigned)crash.ctr, (unsigned)crash.srr1, (unsigned)crash.dar,
+                         (unsigned)crash.dsisr, (unsigned)(uintptr_t)&main);
+    for (int i = 0; i < 32; i++) {
+        n += SDL_snprintf(crash_text + n, sizeof(crash_text) - n, "%08x%c", (unsigned)crash.gpr[i], i % 8 == 7 ? '\n' : ' ');
+    }
+    const Uint32 low = (Uint32)crash_thread->stackEnd, high = (Uint32)crash_thread->stackStart;
+    Uint32 sp = crash.gpr[1];
+    for (int i = 0; i < 12 && sp > low && sp < high - 8 && !(sp & 3); i++) {
+        const Uint32 up = *(const Uint32 *)sp;
+        if (up <= sp || up >= high - 8 || (up & 3)) {
+            break;
+        }
+        n += SDL_snprintf(crash_text + n, sizeof(crash_text) - n, "%08x ", (unsigned)*(const Uint32 *)(up + 4));
+        sp = up;
+    }
+}
+
+static void write_crash(void)
+{
+    write(trace_fd, crash_text, SDL_strlen(crash_text));
+    write(trace_fd, "\n", 1);
+    fsync(trace_fd);
+    close(trace_fd);
+    OSFatal(crash_text);
+}
+
+static void after_crash(void)
+{
+    if (OSGetCurrentThread() == &watch_thread) {
+        write_crash();
+    }
+    for (;;) {
+        OSSleepTicks(OSMillisecondsToTicks(1000));
+    }
+}
+
+static BOOL on_exception(OSContext *context, OSExceptionType type)
+{
+    if (SDL_AddAtomicInt(&crashed, 1) == 0) {
+        crash = *context;
+        crash_thread = OSGetCurrentThread();
+        crash_type = type;
+        describe_crash();
+        if (!(context->srr1 & 0x8000)) {
+            OSFatal(crash_text);   /* interrupts were disabled: the thread cannot sleep */
+        }
+        SDL_SetAtomicInt(&crashed, 1000);
+    }
+    context->srr0 = (Uint32)(uintptr_t)&after_crash;
+    context->gpr[1] = ((Uint32)OSGetCurrentThread()->stackStart - 256) & ~15u;
+    return TRUE;
+}
+
+static BOOL on_dsi(OSContext *c) { return on_exception(c, OS_EXCEPTION_TYPE_DSI); }
+static BOOL on_isi(OSContext *c) { return on_exception(c, OS_EXCEPTION_TYPE_ISI); }
+static BOOL on_program(OSContext *c) { return on_exception(c, OS_EXCEPTION_TYPE_PROGRAM); }
+static BOOL on_alignment(OSContext *c) { return on_exception(c, OS_EXCEPTION_TYPE_ALIGNMENT); }
+
 static int watch(int argc, void *argv)
 {
     (void)argc;
@@ -296,7 +375,10 @@ static int watch(int argc, void *argv)
     int last = -1, still = 0, dumps = 0;
     trace("main() is at %08x", (unsigned)(uintptr_t)&main);
     while (!SDL_GetAtomicInt(&stop)) {
-        OSSleepTicks(OSMillisecondsToTicks(1000));
+        OSSleepTicks(OSMillisecondsToTicks(250));
+        if (SDL_GetAtomicInt(&crashed) >= 1000) {
+            write_crash();
+        }
         const int now = SDL_GetAtomicInt(&frames);
         trace("%u ms: stage %d away %d frames %d slowest %d ms uploads %d %d %d checked %d %d %d", (unsigned)SDL_GetTicks(),
               SDL_GetAtomicInt(&stage), SDL_GetAtomicInt(&away), now, SDL_SetAtomicInt(&slowest, 0),
@@ -304,9 +386,9 @@ static int watch(int argc, void *argv)
               SDL_GetAtomicInt(&workers[0].checked), SDL_GetAtomicInt(&workers[1].checked), SDL_GetAtomicInt(&workers[2].checked));
         still = now == last && !SDL_GetAtomicInt(&away) ? still + 1 : 0;
         last = now;
-        if (still >= 2 && dumps < 8) {
+        if (still >= 8 && still % 4 == 0 && dumps < 8) {
             dumps++;
-            trace("--- the main thread has not finished a frame for %d s", still);
+            trace("--- the main thread has not finished a frame for %d ms", still * 250);
             trace_thread("main", main_thread);
             trace_thread("core 0", workers[0].thread);
             trace_thread("core 1", workers[1].thread);
@@ -349,6 +431,10 @@ int main(int argc, char **argv)
     SDL_DestroyMutex(m);
 
     main_thread = OSGetCurrentThread();
+    OSSetExceptionCallbackEx(OS_EXCEPTION_MODE_GLOBAL_ALL_CORES, OS_EXCEPTION_TYPE_DSI, on_dsi);
+    OSSetExceptionCallbackEx(OS_EXCEPTION_MODE_GLOBAL_ALL_CORES, OS_EXCEPTION_TYPE_ISI, on_isi);
+    OSSetExceptionCallbackEx(OS_EXCEPTION_MODE_GLOBAL_ALL_CORES, OS_EXCEPTION_TYPE_PROGRAM, on_program);
+    OSSetExceptionCallbackEx(OS_EXCEPTION_MODE_GLOBAL_ALL_CORES, OS_EXCEPTION_TYPE_ALIGNMENT, on_alignment);
     trace_fd = open(TRACE_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0666);
     if (trace_fd < 0 || !OSCreateThread(&watch_thread, watch, 0, NULL, watch_stack + sizeof(watch_stack), sizeof(watch_stack), 4,
                                         OS_THREAD_ATTRIB_AFFINITY_CPU2)) {
@@ -397,15 +483,15 @@ int main(int argc, char **argv)
             next += 5000;
             report("foreground");
         }
-        /* core 1, core 0, core 2, the big texture */
-        const int due = (int)((SDL_GetTicks() - begin) / 5000);
-        if (SDL_GetAtomicInt(&stage) < SDL_min(due, 5)) {
+        /* core 1 (uploads, downloads, new textures, uploads to them), core 0, core 2, the big texture */
+        const int due = (int)((SDL_GetTicks() - begin) / STAGE_MS);
+        if (SDL_GetAtomicInt(&stage) < SDL_min(due, LAST_STAGE)) {
             const int n = SDL_AddAtomicInt(&stage, 1) + 1;
             note("stage %d", n);
-            if (n <= 3) {
-                const int core = n == 1 ? 1 : n == 2 ? 0 : 2;
+            if (n == 1 || n == 5 || n == 6) {
+                const int core = n == 1 ? 1 : n == 5 ? 0 : 2;
                 threads[core] = SDL_CreateThread(worker, "stress", &workers[core]);
-            } else if (n == 4) {
+            } else if (n == 7) {
                 SDL_SetAtomicInt(&use_big, 1);
             }
         }
@@ -420,7 +506,7 @@ int main(int argc, char **argv)
         SDL_GPUTexture *swap = NULL;
         const bool bad = SDL_GetAtomicInt(&failures) != 0;
         if (cb && SDL_WaitAndAcquireGPUSwapchainTexture(cb, win, &swap, NULL, NULL) && swap) {
-            const bool all = SDL_GetAtomicInt(&stage) == 5;
+            const bool all = SDL_GetAtomicInt(&stage) == LAST_STAGE;
             clear(cb, swap, bad ? 0.8f : round || all ? 0.0f : 0.4f, bad ? 0.0f : round ? 0.7f : all ? 0.0f : 0.4f,
                   bad || round ? 0.0f : all ? 0.7f : 0.4f);
         }
