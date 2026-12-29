@@ -41,6 +41,7 @@ target_include_directories(home_stress PRIVATE
   ${SDL_BLD}/include-config-release/build_config ${SDL_BLD}/include-revision ${SDL_SRC}/include)
 target_compile_definitions(home_stress PRIVATE SDL_STATIC_LIB USING_GENERATED_CONFIG_H)
 target_compile_options(home_stress PRIVATE -Wall)
-target_link_libraries(home_stress PRIVATE ${SDL_BLD}/libSDL3.a wut)
+set(DRIVER_OBJECT "" CACHE FILEPATH "An instrumented gx2_driver.o to link instead of the one in the SDL library")
+target_link_libraries(home_stress PRIVATE ${DRIVER_OBJECT} ${SDL_BLD}/libSDL3.a wut)
 wut_create_rpx(home_stress)
 wut_create_wuhb(home_stress NAME "HOME stress")

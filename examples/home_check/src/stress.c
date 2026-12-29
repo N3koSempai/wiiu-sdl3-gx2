@@ -6,7 +6,7 @@
  *
  * Everything starts little by little, a stage every 8 seconds: the core 1 thread only uploads, then it also downloads, creates
  * textures, uploads to them; then the core 0 thread, the core 2 one and its big texture. The screen is GRAY until everything
- * runs (64 seconds), then BLUE until the first return from HOME, then GREEN (no failures) or RED. Open HOME and go back five times, some of them quickly and one
+ * runs (64 seconds, failures or not), then BLUE until the first return from HOME, then GREEN (no failures) or RED. Open HOME and go back five times, some of them quickly and one
  * after ten seconds or more, then close the application from the HOME menu.
  * Results go to sd:/home_stress.txt. A watchdog writes sd:/home_stress_trace.txt: a line every second, and where every thread is
  * when the main one stops. A CPU exception goes to the same file and to the screen. */
@@ -47,6 +47,28 @@ static SDL_GPUDevice *dev;
 static SDL_AtomicInt failures, away, stop, frames, slowest, stage, use_big;
 static Worker workers[3];
 
+/* Messages of the threads, and of the instrumented build of the driver (which is not in the tree): the watchdog writes them. */
+#define MESSAGES 256
+static char messages[MESSAGES][256];
+static SDL_AtomicInt message_count;
+const char *volatile gx2d_diag_op[3] = {"-", "-", "-"};
+
+void gx2d_diag(const char *fmt, ...)
+{
+    const int i = SDL_AddAtomicInt(&message_count, 1);
+    if (i < MESSAGES) {
+        char line[256];
+        va_list ap;
+        va_start(ap, fmt);
+        const int n = SDL_snprintf(line, sizeof(line), "%u ms: ", (unsigned)SDL_GetTicks());
+        SDL_vsnprintf(line + n, sizeof(line) - n, fmt, ap);
+        va_end(ap);
+        SDL_memcpy(messages[i] + 1, line + 1, sizeof(line) - 1);
+        SDL_MemoryBarrierRelease();
+        messages[i][0] = line[0];
+    }
+}
+
 static void note(const char *fmt, ...)
 {
     FILE *f = fopen(LOG_FILE, "a");
@@ -63,8 +85,8 @@ static void note(const char *fmt, ...)
 
 static void fail(const char *what, int core, Uint32 got, Uint32 expected)
 {
-    if (SDL_AddAtomicInt(&failures, 1) < 20) {
-        note("FAIL core %d: %s (got %08x, expected %08x) %s", core, what, (unsigned)got, (unsigned)expected, SDL_GetError());
+    if (SDL_AddAtomicInt(&failures, 1) < 40) {
+        gx2d_diag("FAIL core %d: %s (got %08x, expected %08x) %s", core, what, (unsigned)got, (unsigned)expected, SDL_GetError());
     }
 }
 
@@ -74,7 +96,7 @@ static void SDLCALL to_file(void *u, int category, SDL_LogPriority priority, con
     (void)u;
     (void)category;
     if (priority >= SDL_LOG_PRIORITY_WARN && SDL_AddAtomicInt(&lines, 1) < 40) {
-        note("log: %s", msg);
+        gx2d_diag("log: %s", msg);
     }
 }
 
@@ -379,11 +401,16 @@ static int watch(int argc, void *argv)
         if (SDL_GetAtomicInt(&crashed) >= 1000) {
             write_crash();
         }
+        static int written;
+        while (written < MESSAGES && messages[written][0]) {
+            trace("%s", messages[written++]);
+        }
         const int now = SDL_GetAtomicInt(&frames);
-        trace("%u ms: stage %d away %d frames %d slowest %d ms uploads %d %d %d checked %d %d %d", (unsigned)SDL_GetTicks(),
+        trace("%u ms: stage %d away %d frames %d slowest %d ms uploads %d %d %d checked %d %d %d, in %s | %s | %s", (unsigned)SDL_GetTicks(),
               SDL_GetAtomicInt(&stage), SDL_GetAtomicInt(&away), now, SDL_SetAtomicInt(&slowest, 0),
               SDL_GetAtomicInt(&workers[0].uploads), SDL_GetAtomicInt(&workers[1].uploads), SDL_GetAtomicInt(&workers[2].uploads),
-              SDL_GetAtomicInt(&workers[0].checked), SDL_GetAtomicInt(&workers[1].checked), SDL_GetAtomicInt(&workers[2].checked));
+              SDL_GetAtomicInt(&workers[0].checked), SDL_GetAtomicInt(&workers[1].checked), SDL_GetAtomicInt(&workers[2].checked),
+              gx2d_diag_op[0], gx2d_diag_op[1], gx2d_diag_op[2]);
         still = now == last && !SDL_GetAtomicInt(&away) ? still + 1 : 0;
         last = now;
         if (still >= 8 && still % 4 == 0 && dumps < 8) {
@@ -504,7 +531,7 @@ int main(int argc, char **argv)
         SDL_PumpEvents();
         SDL_GPUCommandBuffer *cb = SDL_AcquireGPUCommandBuffer(dev);
         SDL_GPUTexture *swap = NULL;
-        const bool bad = SDL_GetAtomicInt(&failures) != 0;
+        const bool bad = SDL_GetAtomicInt(&failures) != 0 && SDL_GetAtomicInt(&stage) == LAST_STAGE;
         if (cb && SDL_WaitAndAcquireGPUSwapchainTexture(cb, win, &swap, NULL, NULL) && swap) {
             const bool all = SDL_GetAtomicInt(&stage) == LAST_STAGE;
             clear(cb, swap, bad ? 0.8f : round || all ? 0.0f : 0.4f, bad ? 0.0f : round ? 0.7f : all ? 0.0f : 0.4f,
