@@ -309,3 +309,9 @@ Todo texto que el código muestra o devuelve (`OSFatal` de la librería de impor
 - **Nombre:** `wiiu-sdl3-gx2`, con `provides=('wiiu-sdl3=3.4.19')` y `conflicts=('wiiu-sdl3')`: sustituye al paquete oficial sin chocar con su nombre; pacman no permite tener los dos y los paquetes que dependan de `wiiu-sdl3` (incluso con versión mínima) siguen satisfechos. Rechazadas: usar el mismo nombre que el oficial (habría que coordinarlo con devkitPro) y un prefijo de instalación aparte (convive, pero cada proyecto tendría que configurarlo a mano).
 - **Versión:** la propia del proyecto (`1.0.0`, igual que `WUMS_MODULE_VERSION` del módulo), independiente de la de SDL. La versión de SDL que contiene (3.4.19) va en `provides` y en el README del paquete. Rechazada: seguir la de SDL con `pkgrel` propio (más visible, pero acopla las versiones). Al cambiar la versión, actualizar a la vez `tools/build-portlib.sh` (`PKGVER`), el `PKGBUILD` y `WUMS_MODULE_VERSION`.
 - **Por qué 1.0.0 desde el principio (20 dic 2026, decisión del responsable del proyecto):** una versión `0.x` se interpreta como pre-release y muchos sistemas automatizados (gestores de paquetes, notificadores de versiones, CI de terceros) la descartan o la tratan como inestable. Se fija `1.0.0` desde ahora para no tener que corregirlo al publicar; la honestidad sobre lo que no funciona va en las notas de versión (Fase 5, punto 5), no en el número.
+
+## 29 dic 2026: PR #5 mergeado en dborth/SDL
+
+`SDL_SHA` y el pin del PKGBUILD pasan a `99f35cb1c` (`wut-port` de dborth), ya sin arreglos fijados desde el fork. Su árbol es idéntico al
+de la rama `gx2-pr`. `tools/ci-build.sh` pasa; el módulo construido con este pin no se ha probado todavía en consola. Trae MSAA, el
+trabajo en segundo plano (HOME) y el lock entre hilos. No hay release nueva.

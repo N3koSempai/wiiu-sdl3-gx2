@@ -36,7 +36,7 @@ The only changes to SDL are fixes on their way upstream.
 | `SDL_gpu`: mipmaps, blits, copy passes, readback | ✅ | |
 | Compressed textures BC1–BC5 | ✅ | |
 | Shaders (GLSL / HLSL / SPIR-V) | ⚠️ | converted ahead of time to `.gsh` with `wiiu-shaderc` |
-| MSAA | 🚧 | runs at 1× |
+| MSAA (2x, 4x, 8x) | ✅ | in `main`, not in a release yet |
 | `SDL_gpu`: read-only storage buffers and textures | ⚠️ | vertex and fragment; storage buffers need the CafeGLSL `wiiu` fork to compile, see [docs/SHADERS.md](docs/SHADERS.md) |
 | Compute shaders, writable storage buffers and textures | ⚠️ | hardware only; a kernel cannot read what it writes, no atomics; shaders need the CafeGLSL `wiiu` fork and `computec` ([limits](docs/COMPATIBILITY.md#compute)). Tested with SDL linked statically and through the module |
 | Indirect draws and dispatches | ⚠️ | the CPU reads the arguments; if compute wrote them, the CPU waits for the GPU |
@@ -90,7 +90,7 @@ The only change to the examples is how they create the device and load their sha
 | Aroma module | `sdl3.wms` | SDL3 installed once on the SD card, shared by every app. |
 | Import library | `libSDL3_module.a` | What an app links to use the module. |
 | Static library | `wiiu-sdl3-gx2` | SDL + GPU backend as a normal devkitPro portlib. |
-| SDL 3.4.19 | `external/SDL` | The [`wut-port`](https://github.com/dborth/SDL/tree/wut-port) branch plus changes not merged yet (GPU render driver and BGRA render target fixes, more render target formats, MRT), pinned in [our fork](https://github.com/N3koSempai/SDL). |
+| SDL 3.4.19 | `external/SDL` | The [`wut-port`](https://github.com/dborth/SDL/tree/wut-port) branch of dborth/SDL, pinned to one commit. It has the GX2 driver. |
 
 ### Module or static library?
 
