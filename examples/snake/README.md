@@ -36,7 +36,7 @@ screen.** If the picture is upside down, the SDL in use does not have the viewpo
 `prebuilt/snake.wuhb` is the console variant, ready to copy to `wiiu/apps/` on the SD card. It is a test binary, rebuilt only when the
 driver changes, so check the version it was built from:
 
-- SDL: the commit pinned by `tools/fetch-externals.sh` for version 1.0.4, `SDL_RENDER_GPU=ON`
+- SDL: the commit pinned by `tools/fetch-externals.sh` for version 1.1.0, `SDL_RENDER_GPU=ON`
 - SHA-256: `6464ca3e5c6d63a8d1b3640112c445947b0aef9fba3acc80b64e105e9b83fe99`
 
 `tools/build-snake.sh` builds the same program from source.

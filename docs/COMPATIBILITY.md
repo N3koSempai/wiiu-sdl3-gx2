@@ -26,7 +26,7 @@ The Aroma version was identified from its files: all 13 official modules on the 
 | SDL_gpu: up to four color targets at once; one and two channel color targets; float targets with values above 1.0 (HDR rendering, `RGBA16F`, `RGBA32F`, `R11G11B10`) | ✔ (since 1.0.4; `A8` and `B5G6R5` cannot be render targets) |
 | SDL_gpu: read-only storage buffers and textures (vertex and fragment) | ✔ (since 1.0.3; hardware only, not in Cemu; shaders that read a storage buffer need the CafeGLSL `wiiu` fork, see `docs/SHADERS.md`) |
 | SDL_gpu: compute, writable storage, indirect draw and dispatch | ◐ (since 1.0.3; hardware only; [limits](#compute); tested with SDL linked statically and through the module) |
-| SDL_gpu: MSAA (2x, 4x, 8x) for color and depth targets, with resolve; not for integer formats | ✔ (in `main`, not in a release yet) |
+| SDL_gpu: MSAA (2x, 4x, 8x) for color and depth targets, with resolve; not for integer formats | ✔ (since 1.1.0) |
 | Shaders | ◐ only precompiled `.gsh`, made with `wiiu-shaderc` |
 | Threads, mutexes, semaphores, timers | ✔ |
 | Files on the SD card | ✔ |
@@ -223,7 +223,7 @@ The full reasoning for each is in `docs/notes-es/POST_MVP.md` (Spanish working n
   ordinary memory. In module mode, SDL's and the driver's allocations come from the **app's** heap, not from the small heap Aroma gives its
   modules; the module itself uses about **1.8 MB** of the ~8.4 MB all modules share.
 - **CPU.** Three PowerPC cores at about 1.2 GHz, **big-endian**, and no JIT (Aroma cannot run code you generate at run time).
-- **Threads and the GPU (in `main`, not in a release yet).** GX2 takes commands from one core only, the one the device was created on. Draws,
+- **Threads and the GPU (since 1.1.0).** GX2 takes commands from one core only, the one the device was created on. Draws,
   blits and dispatches from a thread that is not fixed to that core are dropped, and its copy work is queued until the next call from that core.
   This includes every thread made with `SDL_CreateThread()`, because it may change cores. The details are in `external/SDL/docs/README-wiiu.md`.
 - **The main thread runs on core 1.**
@@ -233,7 +233,7 @@ The full reasoning for each is in `docs/notes-es/POST_MVP.md` (Spanish working n
   so the last frame, `SDL_WaitForGPUIdle` and `SDL_DestroyGPUDevice` are safe to call (before 1.0.1 they hung the console).
 - **Module mode needs `sndcore2`.** The audio library of the console must be imported by the app. The import library does this
   automatically; if you call the module by hand through `OSDynLoad` you must import it yourself, or opening an audio device hangs.
-- **Versions.** SDL is pinned to **3.4.19** (the `wut-port` branch of dborth/SDL at `99f35cb`, which includes the GX2 backend). The module has version 1.0.3 and **ABI version 1**.
+- **Versions.** SDL is pinned to **3.4.19** (the `wut-port` branch of dborth/SDL at `99f35cb`, which includes the GX2 backend). The module has version 1.1.0 and **ABI version 1**.
   Adding SDL functions does not change the ABI; removing or changing one does, and the app then refuses to start with a clear message.
 - **Cemu.** The static build runs in Cemu; the module does not. Cemu differs from the console: it needs
   `SDL_GPU_GX2_UBO_INVALIDATE=perpush`, reading render targets back returns zeros, and cubemap faces can come out mixed. When the two

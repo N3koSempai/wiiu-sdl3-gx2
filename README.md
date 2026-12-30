@@ -6,9 +6,8 @@
 
 The existing Wii U port of SDL3 only had the simple 2D renderer. This project adds a **GPU backend for `SDL_gpu`** (shaders, 3D, depth,
 render targets, instancing), a **shader converter**, and an **Aroma module** so every app shares one copy of SDL.
-The only changes to SDL are fixes on their way upstream.
 
-> **Version 1.0.4** · tested on one real Wii U (Aroma beta-26) · no third-party game ported yet
+> **Version 1.1.0** · tested on one real Wii U (Aroma beta-26) · no third-party game ported yet
 >
 > Made with supervised AI; every ✅ below was checked by a person on a physical console. [How it was made ↓](#how-this-project-was-made)
 
@@ -36,7 +35,7 @@ The only changes to SDL are fixes on their way upstream.
 | `SDL_gpu`: mipmaps, blits, copy passes, readback | ✅ | |
 | Compressed textures BC1–BC5 | ✅ | |
 | Shaders (GLSL / HLSL / SPIR-V) | ⚠️ | converted ahead of time to `.gsh` with `wiiu-shaderc` |
-| MSAA (2x, 4x, 8x) | ✅ | in `main`, not in a release yet |
+| MSAA (2x, 4x, 8x) | ✅ | since 1.1.0 |
 | `SDL_gpu`: read-only storage buffers and textures | ⚠️ | vertex and fragment; storage buffers need the CafeGLSL `wiiu` fork to compile, see [docs/SHADERS.md](docs/SHADERS.md) |
 | Compute shaders, writable storage buffers and textures | ⚠️ | hardware only; a kernel cannot read what it writes, no atomics; shaders need the CafeGLSL `wiiu` fork and `computec` ([limits](docs/COMPATIBILITY.md#compute)). Tested with SDL linked statically and through the module |
 | Indirect draws and dispatches | ⚠️ | the CPU reads the arguments; if compute wrote them, the CPU waits for the GPU |
@@ -126,7 +125,7 @@ Linux with devkitPro (devkitPPC, wut, WUMS). Details in [docs/GETTING_STARTED.md
 tools/fetch-externals.sh            # SDL, WUMS, CafeGLSL at the tested versions
 tools/install-wums.sh               # module only: build and install WUMS
 tools/build-sdl.sh                  # SDL 3.4.19          -> workspace/sdl_build/libSDL3.a
-tools/build-portlib.sh              # static package      -> workspace/portlib/wiiu-sdl3-gx2-1.0.4-1.tar.gz
+tools/build-portlib.sh              # static package      -> workspace/portlib/wiiu-sdl3-gx2-1.1.0-1.tar.gz
 tools/isolate-sdl.sh                # prepare SDL's global state for a module
 tools/wiiu-make.sh -C src/module    # Aroma module        -> src/module/sdl3.wms
 tools/gen-sdl3-import.sh            # import library      -> workspace/sdl3_import/libSDL3_module.a
